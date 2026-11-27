@@ -206,6 +206,20 @@ export default class CRM extends Plugin {
     this.registerEvent(
       this.app.vault.on('rename', (file, oldPath) => {
         this.folderManager?.onFileRenamed(file, oldPath);
+
+        // Signaler à la lib tout déplacement de fichier fait HORS d'elle
+        // (glisser-déposer dans l'explorateur, renommage du dossier d'une
+        // folder-note par FileFolderManager 500 ms après le renommage de la
+        // note, synchronisation...). Sans ça, l'instance de classe en cache
+        // référence un chemin mort : chaque édition suivante échoue
+        // ("File not found" avalé par le widget) et l'affichage paraît gelé
+        // jusqu'au redémarrage d'Obsidian.
+        if (file instanceof TFile) {
+          const handleExternalRename = (this.vault as any).handleExternalRename;
+          if (typeof handleExternalRename === 'function') {
+            handleExternalRename.call(this.vault, oldPath, this.obsidianApp.toIFile(file));
+          }
+        }
       })
     );
 
