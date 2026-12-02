@@ -955,6 +955,7 @@ button.mod-cta:active {
 /* Style for metadata-object-table (like dynamic-table) */
 .metadata-object-table {
   width: 100%;
+  table-layout: fixed; /* Le tableau ne s'élargit pas au contenu : les longues lignes (JSON multi-lignes, URLs) restent dans le panneau */
   border-collapse: collapse;
   margin-bottom: 20px;
   background-color: var(--background-secondary);
@@ -969,6 +970,13 @@ button.mod-cta:active {
   padding: 8px;
   text-align: center;
   vertical-align: middle;
+  overflow-wrap: anywhere; /* Coupe les mots longs (chemins, URLs) au lieu d'écarter la colonne */
+}
+
+/* Colonne du bouton de suppression : largeur fixe, pas une part égale aux autres */
+.metadata-object-table th:last-child,
+.metadata-object-table td.metadata-object-delete-cell {
+  width: 36px;
 }
 
 /* Remove border for delete button cell */
