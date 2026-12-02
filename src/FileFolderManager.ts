@@ -5,6 +5,7 @@ export interface FolderNoteSettings {
     position: 'inside' | 'outside';
     hideInFileExplorer: boolean;
     underlineFolderWithNote: boolean;
+    breadcrumbClickOpensNote: boolean;
 }
 
 export class FileFolderManager {
@@ -13,6 +14,7 @@ export class FileFolderManager {
     private styleEl: HTMLStyleElement | null = null;
     private vault: any; // Vault from markdown-crm
     private observer: MutationObserver | null = null;
+    private breadcrumbClickHandler: EventListener | null = null;
 
     constructor(app: App, settings: FolderNoteSettings, vault?: any) {
         this.app = app;
@@ -44,44 +46,103 @@ export class FileFolderManager {
     }
 
     /**
-     * Setup click handlers for breadcrumbs to open folder notes
+     * Setup click handlers for breadcrumbs to open folder notes.
+     *
+     * Un seul listener délégué sur document en phase de capture :
+     * Obsidian reconstruit le fil d'Ariane quand le titre de la vue se met
+     * à jour (résolution async), ce qui laissait les handlers posés à la
+     * volée (layout-change + setTimeout) sur des éléments remplacés.
+     * La délégation couvre tous les crumbs, présents et futurs.
      */
     private setupBreadcrumbHandlers() {
-        // Watch for breadcrumb clicks
-        this.app.workspace.on('layout-change', () => {
-            setTimeout(() => {
-                const breadcrumbs = document.querySelectorAll('.view-header-breadcrumb');
-                breadcrumbs.forEach((breadcrumb) => {
-                    if ((breadcrumb as any)._folderNoteHandler) return;
-                    
-                    const handler = (evt: MouseEvent) => {
-                        evt.preventDefault();
-                        evt.stopPropagation();
-                        
-                        const folderName = breadcrumb.getAttribute('aria-label');
-                        if (!folderName) return;
-                        
-                        // Find folder by name in the vault
-                        const folders = this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder && f.name === folderName);
-                        
-                        for (const folder of folders) {
-                            if (this.hasFolderNote(folder as TFolder)) {
-                                const notePath = this.getFolderNotePath(folder as TFolder);
-                                const file = this.app.vault.getAbstractFileByPath(notePath);
-                                
-                                if (file instanceof TFile) {
-                                    this.app.workspace.getLeaf().openFile(file);
-                                    return;
-                                }
-                            }
+        if (this.breadcrumbClickHandler) return;
+
+        this.breadcrumbClickHandler = (evt: Event) => {
+            if (!this.settings.breadcrumbClickOpensNote) return;
+
+            const target = evt.target as HTMLElement | null;
+            const crumb = target?.closest?.('.view-header-breadcrumb') as HTMLElement | null;
+            if (!crumb) return;
+
+            const note = this.resolveBreadcrumbNote(crumb);
+            if (!note) {
+                // Pas de folder note : laisser Obsidian faire son
+                // comportement natif (menu, surlignage de dossier...)
+                return;
+            }
+
+            evt.preventDefault();
+            evt.stopPropagation();
+            this.app.workspace.getLeaf().openFile(note);
+        };
+
+        // Phase de capture : Obsidian gère lui-même les clics des crumbs
+        // avant notre handler s'il est en phase de bulle
+        document.addEventListener('click', this.breadcrumbClickHandler, true);
+    }
+
+    /**
+     * Resolve the folder note to open when a breadcrumb crumb is clicked.
+     * The i-th crumb of the view header matches the i-th ancestor folder of
+     * the file displayed by that leaf (avoids homonym folders elsewhere in
+     * the vault). Falls back to a name-based lookup when the positional
+     * match fails.
+     */
+    private resolveBreadcrumbNote(crumb: HTMLElement): TFile | null {
+        const file = this.getFileOfCrumbLeaf(crumb);
+        if (file) {
+            const header = crumb.closest('.view-header') as HTMLElement | null;
+            if (header) {
+                const crumbs = Array.from(header.querySelectorAll('.view-header-breadcrumb'));
+                const index = crumbs.indexOf(crumb);
+
+                const segments = file.path.split('/');
+                // segments = [dossier1, ..., dossierN, fichier.md]
+                // crumb 0 -> dossier1, crumb 1 -> dossier2...
+                if (index >= 0 && index <= segments.length - 2) {
+                    const folderPath = segments.slice(0, index + 1).join('/');
+                    const folder = this.app.vault.getAbstractFileByPath(folderPath);
+                    if (folder instanceof TFolder && this.hasFolderNote(folder)) {
+                        const note = this.app.vault.getAbstractFileByPath(this.getFolderNotePath(folder));
+                        if (note instanceof TFile) {
+                            return note;
                         }
-                    };
-                    
-                    breadcrumb.addEventListener('click', handler);
-                    (breadcrumb as any)._folderNoteHandler = handler;
-                });
-            }, 100);
+                    }
+                }
+            }
+        }
+
+        // Repli : recherche par nom (le crumb ne correspond pas à un
+        // ancêtre du fichier actif)
+        const folderName = crumb.getAttribute('aria-label') || crumb.textContent?.trim();
+        if (!folderName) return null;
+
+        const folders = this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder && f.name === folderName);
+        for (const folder of folders) {
+            if (this.hasFolderNote(folder as TFolder)) {
+                const note = this.app.vault.getAbstractFileByPath(this.getFolderNotePath(folder as TFolder));
+                if (note instanceof TFile) {
+                    return note;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Find the file displayed by the leaf whose header contains the crumb.
+     * Returns null when the crumb is outside any leaf or the view has no file.
+     */
+    private getFileOfCrumbLeaf(crumb: HTMLElement): TFile | null {
+        let file: TFile | null = null;
+        this.app.workspace.iterateAllLeaves((leaf: any) => {
+            if (file) return;
+            const container = leaf?.containerEl as HTMLElement | undefined;
+            if (container && container.contains(crumb)) {
+                file = (leaf.view as any)?.file ?? null;
+            }
         });
+        return file;
     }
 
     /**
@@ -554,6 +615,10 @@ export class FileFolderManager {
         if (this.observer) {
             this.observer.disconnect();
             this.observer = null;
+        }
+        if (this.breadcrumbClickHandler) {
+            document.removeEventListener('click', this.breadcrumbClickHandler, true);
+            this.breadcrumbClickHandler = null;
         }
         if ((this as any)._updateTimeout) {
             clearTimeout((this as any)._updateTimeout);

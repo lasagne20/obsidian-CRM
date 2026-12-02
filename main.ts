@@ -22,6 +22,7 @@ interface Settings extends ISettings {
   folderNotePosition: 'inside' | 'outside';
   hideInFileExplorer: boolean;
   underlineFolderWithNote: boolean;
+  breadcrumbClickOpensNote: boolean;
   classePropertyName: string;
   classePropertyAliases: string[];
   deleteAliasesAfterMigration: boolean;
@@ -41,6 +42,7 @@ const DEFAULT_SETTINGS: Settings = {
   folderNotePosition: 'inside',
   hideInFileExplorer: true,
   underlineFolderWithNote: true,
+  breadcrumbClickOpensNote: true,
   classePropertyName: 'classe',
   classePropertyAliases: ['Classe'],
   deleteAliasesAfterMigration: true,
@@ -166,7 +168,8 @@ export default class CRM extends Plugin {
         enabled: this.settings.enableFolderNotes,
         position: this.settings.folderNotePosition,
         hideInFileExplorer: this.settings.hideInFileExplorer,
-        underlineFolderWithNote: this.settings.underlineFolderWithNote
+        underlineFolderWithNote: this.settings.underlineFolderWithNote,
+        breadcrumbClickOpensNote: this.settings.breadcrumbClickOpensNote
       },
       this.vault
     );
@@ -376,7 +379,8 @@ export default class CRM extends Plugin {
         enabled: this.settings.enableFolderNotes,
         position: this.settings.folderNotePosition,
         hideInFileExplorer: this.settings.hideInFileExplorer,
-        underlineFolderWithNote: this.settings.underlineFolderWithNote
+        underlineFolderWithNote: this.settings.underlineFolderWithNote,
+        breadcrumbClickOpensNote: this.settings.breadcrumbClickOpensNote
       });
     }
   }
