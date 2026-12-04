@@ -242,6 +242,69 @@ describe('AgentService', () => {
             expect(final).toBe('Avec plaisir !');
             expect(mockOllama.chat).toHaveBeenCalledTimes(1);
         });
+
+        it('renvoie les tool_calls avec arguments en OBJET (Ollama 400 sinon)', async () => {
+            // Ollama en streaming renvoie arguments en chaîne JSON accumulée ;
+            // renvoyer cette chaîne dans l'historique fait rejeter la requête
+            // suivante avec HTTP 400 "Value looks like object, but can't
+            // find closing '}' symbol". L'historique doit contenir un objet.
+            const messages: any[] = [{ role: 'user', content: 'Liste les classes' }];
+            let callCount = 0;
+            const mockOllama = {
+                chat: jest.fn().mockImplementation(async () => {
+                    callCount++;
+                    if (callCount === 1) {
+                        return {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [{ function: { name: 'lister_classes', arguments: '{}' } }]
+                        };
+                    }
+                    return { role: 'assistant', content: 'Voici les classes.' };
+                })
+            };
+
+            await agent.runAgentLoop(mockOllama, messages);
+
+            const assistantToolMsg = messages.find(
+                (m: any) => m.role === 'assistant' && Array.isArray(m.tool_calls)
+            );
+            expect(assistantToolMsg).toBeDefined();
+            expect(typeof assistantToolMsg.tool_calls[0].function.arguments).toBe('object');
+            expect(assistantToolMsg.tool_calls[0].function.arguments).toEqual({});
+        });
+
+        it('assainit un historique hérité dont les arguments sont des chaînes', async () => {
+            // Session précédente : tool_calls avec arguments chaîne (valide,
+            // ou tronqué) stockés dans l'historique persistant du chat.
+            const messages: any[] = [
+                { role: 'user', content: 'cherche jean' },
+                {
+                    role: 'assistant',
+                    content: '',
+                    tool_calls: [
+                        { function: { name: 'chercher', arguments: '{"requete":"jean"}' } },
+                        { function: { name: 'chercher', arguments: '{"requete":"je' } }
+                    ]
+                },
+                { role: 'tool', content: '{"resultats":[]}', tool_name: 'chercher' },
+                { role: 'user', content: 'et maintenant ?' }
+            ];
+            const mockOllama = {
+                chat: jest.fn().mockResolvedValue({ role: 'assistant', content: 'Rien trouvé.' })
+            };
+
+            await agent.runAgentLoop(mockOllama, messages);
+
+            // Le premier appel reçoit un historique aux arguments OBJET :
+            // chaîne valide parsée, chaîne tronquée remplacée par {}
+            const firstCallMessages = mockOllama.chat.mock.calls[0][0];
+            const inherited = firstCallMessages.find(
+                (m: any) => m.role === 'assistant' && Array.isArray(m.tool_calls)
+            );
+            expect(inherited.tool_calls[0].function.arguments).toEqual({ requete: 'jean' });
+            expect(inherited.tool_calls[1].function.arguments).toEqual({});
+        });
     });
 
     describe('getTools', () => {

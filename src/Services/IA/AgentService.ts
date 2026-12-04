@@ -21,6 +21,54 @@ export interface AgentTool {
 export type WriteMode = 'confirm' | 'auto';
 
 /**
+ * Arguments d'un tool_call : Ollama renvoie une chaîne JSON (accumulée en
+ * streaming) ou un objet (non-streaming). L'API /api/chat REJETTE avec HTTP
+ * 400 "Value looks like object, but can't find closing '}' symbol" tout
+ * historique où function.arguments est une chaîne : les arguments doivent
+ * toujours être renvoyés comme objet.
+ */
+function parseToolArgs(raw: any): any {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    try {
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+        // Arguments tronqués/malformés : objet vide plutôt que 400 au tour suivant
+        return {};
+    }
+}
+
+/**
+ * tool_calls normalisés pour l'historique renvoyé à Ollama :
+ * arguments convertis en objet, fragments de streaming consolidés.
+ */
+function normalizeToolCalls(toolCalls: any[]): any[] {
+    return (toolCalls || []).map((tc: any) => ({
+        id: tc.id,
+        type: tc.type || 'function',
+        function: {
+            name: tc.function?.name || '',
+            arguments: parseToolArgs(tc.function?.arguments)
+        }
+    }));
+}
+
+/**
+ * Assainit un historique en place : les messages assistant dont les
+ * tool_calls ont des arguments en chaîne (sessions précédentes du chat,
+ * réponses non-streaming) sont convertis en objet pour que la requête
+ * suivante ne soit pas rejetée par Ollama.
+ */
+function sanitizeMessagesInPlace(messages: any[]): void {
+    for (const m of messages) {
+        if (m?.role === 'assistant' && Array.isArray(m.tool_calls)) {
+            m.tool_calls = normalizeToolCalls(m.tool_calls);
+        }
+    }
+}
+
+/**
  * Agent conversationnel branché sur l'API markdown-crm.
  *
  * Cohérence des classes garantie : toutes les écritures passent par
@@ -366,6 +414,8 @@ export class AgentService {
         const MAX_ITERATIONS = 8;
         let toolsUsed = false;
         let reminded = false;
+        // Historique hérité (sessions précédentes) : arguments chaîne → objet
+        sanitizeMessagesInPlace(messages);
         for (let i = 0; i < MAX_ITERATIONS; i++) {
             const response = await ollama.chat(messages, {
                 tools: this.getTools(),
@@ -374,17 +424,17 @@ export class AgentService {
 
             if (response.tool_calls?.length) {
                 toolsUsed = true;
-                messages.push({ role: 'assistant', content: response.content || '', tool_calls: response.tool_calls });
+                // Arguments en OBJET dans l'historique : Ollama rejette en
+                // HTTP 400 les tool_calls dont arguments est une chaîne JSON
+                messages.push({
+                    role: 'assistant',
+                    content: response.content || '',
+                    tool_calls: normalizeToolCalls(response.tool_calls)
+                });
                 for (const toolCall of response.tool_calls) {
                     // Ollama renvoie arguments en objet (non-streaming) ou en
                     // chaîne JSON (fragmenté en streaming) : gérer les deux
-                    let args: any = {};
-                    const rawArgs = toolCall.function?.arguments;
-                    if (typeof rawArgs === 'string' && rawArgs) {
-                        try { args = JSON.parse(rawArgs); } catch { /* fragmenté */ }
-                    } else if (rawArgs && typeof rawArgs === 'object') {
-                        args = rawArgs;
-                    }
+                    const args: any = parseToolArgs(toolCall.function?.arguments);
                     const result = await this.executeTool(toolCall.function.name, args);
                     messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
                 }
