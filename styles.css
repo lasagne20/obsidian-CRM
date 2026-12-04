@@ -900,6 +900,7 @@ button.mod-cta:active {
 .dynamic-table,
 .data-table {
     width: 100% !important;
+    table-layout: fixed !important; /* Les colonnes ne peuvent pas pousser le tableau : le contenu wrap dans les cellules */
     border-collapse: collapse !important;
     margin-bottom: 20px !important;
     border: 2px solid var(--background-modifier-border) !important;
@@ -912,6 +913,8 @@ button.mod-cta:active {
     border: 2px solid var(--background-modifier-border) !important;
     padding: 10px !important;
     text-align: center !important;
+    vertical-align: top !important;
+    overflow-wrap: anywhere !important; /* Coupe même les mots très longs (URLs, emails...) */
 }
 
 .dynamic-table th,

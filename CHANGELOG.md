@@ -5,6 +5,46 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.7] - 2026-12-04
+
+### ✨ Added
+
+#### Navigation & folder notes
+- **Clicking a breadcrumb in the file header opens the linked folder note** (e.g. `PACA` opens `PACA.md`) for quick hierarchy navigation; native Obsidian behavior is preserved when no folder note exists. New setting `breadcrumbClickOpensNote` (default: on)
+
+#### TextProperty display
+- **Long texts (multi-line JSON, long descriptions) are shown as an excerpt** (first sentence, continuation marked with an ellipsis) instead of flooding the table cell; the full text remains available on hover and when editing
+- **The edit textarea is sized to the content** (4 to 15 rows) for comfortable editing of long values
+
+#### RenameFileAction (library `markdown-crm`, bundled)
+- **New `normalize` option**: renames files to "Prénom Nom" form (`jean.dupont` → `Jean Dupont`), separators `. _ -` and multiple spaces collapsed to one, accents handled (`émilie` → `Émilie`)
+- **New `quickSelect` key for DateProperty**: quick-select buttons under the date field (yesterday/today/tomorrow/next-week) are now independent from `defaultValue`
+
+#### DynamicTable (library, bundled)
+- **Optional column `width` in config** (e.g. `width: '30%'`), applied to headers and filter rows
+
+### 🐛 Fixed
+
+#### Creation & rename
+- **A created file that gets renamed by an onCreate process now opens correctly**: `createFile` returns the renamed reference, the suggester and open-after-create no longer target a stale path
+- **No leading slash for files renamed at vault root**
+- **`defaultValue: "today"` resolves to the real date** at file creation instead of the literal string in the frontmatter (file name `today - xxx` → `2026-11-30 - xxx`); explicit dates are no longer overwritten by today's date
+- **IdProperty generates its UUID at creation** when a defaultValue is configured
+
+#### Display
+- **`suivie` and data tables no longer overflow the pane**: `table-layout: fixed` + `overflow-wrap: anywhere` keep long content inside the cells, delete column pinned to a fixed width
+- **Return to display after an edit uses the default layout** instead of forcing `display: block` (Date/Number/File/Media/RangeDate/Time properties)
+- **Truncated DynamicTable cells show the full text on hover** (tooltip)
+
+#### Tier 1 fixes from the code review (library, bundled)
+- **Invalid input is rejected with a notice** instead of persisting the raw value (Property.updateField; NumberProperty keeps accepting `12,5` pending normalization)
+- **SelectProperty no longer writes `options[0]` on rendering** an empty field
+- **FileProperty selection cancellation is distinguished** from a selection (ObjectProperty `+` button no longer adds an empty entry)
+- **MultiFileProperty/MultiMediaProperty `+` no longer mutates the live array** (deep copy before modification)
+- **DynamicTable numeric sort**: numeric values sort numerically, text uses natural (`numeric`) order
+- **DynamicMap popup click opens the file** via `app.open`
+- **DynamicClassFactory parent link no longer misaligned** when an item fails to load (item/instance pairs)
+
 ## [1.0.6] - 2026-10-27
 
 ### ✨ Added
