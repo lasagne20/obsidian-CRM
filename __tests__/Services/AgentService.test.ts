@@ -289,6 +289,80 @@ describe('AgentService', () => {
             expect(reminder).toBeDefined();
         });
 
+        it('relance quand la réponse affirme une absence après une seule recherche', async () => {
+            // Scénario TE38 : le modèle trouve l'institution mais conclut
+            // "ne précise pas le poste" sans avoir cherché les fiches
+            // Personne → rappel "creuse plus" + second passage.
+            const messages: any[] = [{ role: 'user', content: 'Qui est le président de TE38 ?' }];
+            let callCount = 0;
+            const onRestart = jest.fn();
+            agent.onRestart = onRestart;
+            const mockOllama = {
+                chat: jest.fn().mockImplementation(async () => {
+                    callCount++;
+                    if (callCount === 1 || callCount === 3) {
+                        // 1 tool_call au 1er passage, puis à nouveau après le rappel
+                        return {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [{ function: { name: 'chercher', arguments: { requete: 'TE38' } } }]
+                        };
+                    }
+                    if (callCount === 2) {
+                        // Affirme l'absence après 1 seul tool_call
+                        return { role: 'assistant', content: 'Le fichier CRM pour TE38 ne précise pas le poste de président. Aucune information disponible dans le vault.' };
+                    }
+                    return { role: 'assistant', content: 'D\'après le vault, le président de TE38 est Bertrand Lachat.' };
+                })
+            };
+
+            const final = await agent.runAgentLoop(mockOllama, messages);
+
+            expect(final).toContain('Bertrand Lachat');
+            expect(onRestart).toHaveBeenCalledTimes(1);
+            // Le rappel "creuse" demande d'autres mots-clés, pas juste "chercher d'abord"
+            const reminder = messages.find((m: any) => m.role === 'user' && String(m.content).startsWith('Rappel'));
+            expect(reminder).toBeDefined();
+            expect(String(reminder.content)).toContain('autres mots-clés');
+        });
+
+        it('accepte une absence affirmée après 2 recherches (pas de relance)', async () => {
+            const messages: any[] = [{ role: 'user', content: 'Qui est le président de TE38 ?' }];
+            let callCount = 0;
+            const onRestart = jest.fn();
+            agent.onRestart = onRestart;
+            const mockOllama = {
+                chat: jest.fn().mockImplementation(async () => {
+                    callCount++;
+                    if (callCount === 1) {
+                        return {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [
+                                { function: { name: 'chercher', arguments: { requete: 'TE38' } } },
+                                { function: { name: 'chercher', arguments: { requete: 'président' } } }
+                            ]
+                        };
+                    }
+                    return { role: 'assistant', content: 'Aucune information sur un président dans le vault.' };
+                })
+            };
+
+            const final = await agent.runAgentLoop(mockOllama, messages);
+
+            expect(final).toContain('Aucune information');
+            expect(onRestart).not.toHaveBeenCalled();
+        });
+
+        it('claimsAbsence détecte les formulations d\'absence', () => {
+            expect(AgentService.claimsAbsence('Aucune information disponible dans le vault.')).toBe(true);
+            expect(AgentService.claimsAbsence('Le fichier ne précise pas le poste.')).toBe(true);
+            expect(AgentService.claimsAbsence('Cette information est introuvable.')).toBe(true);
+            expect(AgentService.claimsAbsence('Je ne dispose pas des données.')).toBe(true);
+            expect(AgentService.claimsAbsence('Le président est Bertrand Lachat.')).toBe(false);
+            expect(AgentService.claimsAbsence('')).toBe(false);
+        });
+
         it('pas de rappel pour les messages de conversation (salutations)', async () => {
             const messages: any[] = [{ role: 'user', content: 'Bonjour, merci pour ton aide' }];
             const mockOllama = {

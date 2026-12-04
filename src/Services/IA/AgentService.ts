@@ -476,10 +476,14 @@ export class AgentService {
      * demandés, renvoie leurs résultats, recommence jusqu'à la réponse
      * finale (ou limite d'itérations).
      *
-     * Garde-fou "recherche d'abord" : si le modèle répond SANS avoir appelé
-     * aucun tool sur une question factuelle, un rappel est injecté et un
-     * second passage est exécuté (une seule fois) — sinon le modèle répond
-     * "je n'ai pas accès aux données" sans même chercher dans le vault.
+     * Garde-fous d'investigation (une seule relance au total) :
+     *  a) "recherche d'abord" : réponse sans AUCUN tool sur une question
+     *     factuelle → rappel injecté + second passage — sinon le modèle
+     *     répond "je n'ai pas accès aux données" sans même chercher ;
+     *  b) "creuse plus" : réponse qui AFFIRME une absence après moins de
+     *     2 tool_calls → rappel d'itérer (noms des fiches trouvées, poste
+     *     demandé, fiches liées) — sinon le modèle conclut "pas dans le
+     *     vault" sans avoir ouvert les fiches pertinentes.
      *
      * @returns le texte final de l'assistant
      */
@@ -491,6 +495,7 @@ export class AgentService {
         const MAX_ITERATIONS = 8;
         this.lastReferencedPaths = [];
         let toolsUsed = false;
+        let toolCallCount = 0;
         let reminded = false;
         // Historique hérité (sessions précédentes) : arguments chaîne → objet
         sanitizeMessagesInPlace(messages);
@@ -520,6 +525,7 @@ export class AgentService {
                         rawArgs, '| parsés :', JSON.stringify(args)
                     );
                     const result = await this.executeTool(toolCall.function.name, args);
+                    toolCallCount++;
                     console.log(`[AgentCRM] résultat ${toolCall.function.name} (${result.length} car.) :`, result.slice(0, 300));
                     messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
                 }
@@ -527,17 +533,25 @@ export class AgentService {
             }
             console.log(`[AgentCRM] itération ${i + 1} : réponse finale (${response.content?.length ?? 0} car.)`);
 
-            // Réponse finale sans AUCUN tool utilisé : rappeler au modèle de
-            // chercher dans le vault avant de répondre (une seule fois)
+            // Garde-fous "investigation" (une seule relance au total) :
+            //  a) réponse sans AUCUN tool : rappeler de chercher d'abord ;
+            //  b) réponse qui AFFIRME UNE ABSENCE ("pas dans le vault",
+            //     "ne précise pas"...) après moins de 2 tool_calls : le
+            //     modèle conclut trop vite (ex: trouve l'institution TE38
+            //     mais n'ouvre pas les fiches des personnes liées alors que
+            //     l'une porte le poste demandé) → lui demander de creuser.
             const lastUser = [...messages].reverse().find(m => m.role === 'user');
-            if (this.requireToolFirst && !toolsUsed && !reminded
-                && lastUser && !this.isChitChat(lastUser.content)) {
+            const factualQuestion = lastUser && !this.isChitChat(lastUser.content);
+            const claimsAbsence = AgentService.claimsAbsence(response.content);
+            const needsReminder = this.requireToolFirst && !reminded && factualQuestion
+                && (!toolsUsed || (toolCallCount < 2 && claimsAbsence));
+            if (needsReminder) {
                 reminded = true;
+                const hint = toolsUsed
+                    ? 'Rappel : ta réponse affirme que l\'information est absente du vault après trop peu de recherches. Avant de conclure : refais des recherches avec d\'autres mots-clés — le nom exact des fiches trouvées (personnes, institutions), le poste ou rôle demandé (ex: "président"), et consulte les fiches liées mentionnées dans les résultats. Seulement si ces nouvelles recherches ne trouvent rien, confirme que l\'information ne se trouve pas dans le vault.'
+                    : 'Rappel : avant de répondre à une question sur le vault, tu DOIS d\'abord utiliser l\'outil chercher avec les mots-clés pertinents. Réponds ensuite uniquement à partir des résultats trouvés. Si l\'information est absente du vault, dis simplement qu\'elle ne s\'y trouve pas.';
                 messages.push({ role: 'assistant', content: response.content });
-                messages.push({
-                    role: 'user',
-                    content: 'Rappel : avant de répondre à une question sur le vault, tu DOIS d\'abord utiliser l\'outil chercher avec les mots-clés pertinents. Réponds ensuite uniquement à partir des résultats trouvés. Si l\'information est absente du vault, dis simplement qu\'elle ne s\'y trouve pas.'
-                });
+                messages.push({ role: 'user', content: hint });
                 this.onRestart?.();
                 continue;
             }
@@ -546,5 +560,16 @@ export class AgentService {
             return response.content;
         }
         return "J'ai atteint la limite d'actions pour cette requête. Reformule ou valide les actions déjà proposées.";
+    }
+
+    /**
+     * La réponse affirme-t-elle qu'une information est absente du vault ?
+     * (heuristique large : "pas disponible", "ne précise pas", "absent du
+     * vault", "introuvable", "aucune information"...)
+     */
+    static claimsAbsence(text: string): boolean {
+        if (!text) return false;
+        const t = text.toLowerCase();
+        return /pas d(?:'|e )information|aucune information|(?:est |sont )?(?:pas )?(?:disponible|précisé)|ne (?:précise|contient|figure|trouve) pas|absent(?:e)? du vault|n['’]est pas dans le vault|introuvable|je ne (?:dispose|peux) pas/.test(t);
     }
 }
