@@ -212,12 +212,43 @@ export class AIChatView extends ItemView {
         }
         el.empty();
         el.addClass('markdown-rendered');
+        this.attachLinkHandler(el);
         try {
             await MarkdownRenderer.render(this.app, md, el, '', this);
         } catch (e) {
             console.warn('[AgentCRM] rendu markdown impossible, affichage brut :', e);
             el.textContent = text;
         }
+    }
+
+    /**
+     * MarkdownRenderer.render hors d'un markdown-preview-view produit des
+     * ancres a.internal-link stylées mais SANS handler de clic (Obsidian ne
+     * cible que ses propres conteneurs). On ouvre donc les liens nous-mêmes :
+     * wikilinks → openLinkText, liens http → navigateur.
+     */
+    private attachLinkHandler(el: HTMLElement): void {
+        if ((el as any).__crmLinkHandler) return;
+        (el as any).__crmLinkHandler = true;
+        el.addEventListener('click', (evt) => {
+            const anchor = (evt.target as HTMLElement)?.closest?.('a');
+            if (!anchor) return;
+            if (anchor.hasClass('internal-link')) {
+                const href = anchor.getAttribute('data-href') || anchor.getAttribute('href');
+                if (href) {
+                    evt.preventDefault();
+                    // openLinkText existe à l'exécution mais n'est pas dans
+                    // les typings publics d'Obsidian
+                    (this.app as any).openLinkText(href, '', false);
+                }
+            } else {
+                const href = anchor.getAttribute('href') || '';
+                if (href.startsWith('http')) {
+                    evt.preventDefault();
+                    window.open(href, '_blank');
+                }
+            }
+        });
     }
 
     private addStatus(): HTMLElement {
