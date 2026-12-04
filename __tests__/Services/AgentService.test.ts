@@ -1,0 +1,209 @@
+import { AgentService } from '../../src/Services/IA/AgentService';
+
+/**
+ * AgentService : tools branchés sur l'API markdown-crm.
+ * Le mock de vault vérifie que TOUTES les écritures passent par
+ * createFile / updatePropertyValue / update — jamais par des fichiers bruts.
+ */
+describe('AgentService', () => {
+    let agent: AgentService;
+    let mockVault: any;
+    let confirmCalls: { tool: string; summary: string; args: any }[];
+    let confirmResponse: boolean;
+    let actionLogs: string[];
+
+    let mockClasse: any;
+
+    beforeEach(() => {
+        confirmCalls = [];
+        confirmResponse = true;
+        actionLogs = [];
+        mockClasse = {
+            updatePropertyValue: jest.fn().mockResolvedValue(undefined),
+            update: jest.fn().mockResolvedValue(undefined),
+            getPath: () => 'Pers/Jean Dupont.md'
+        };
+        mockVault = {
+            listFiles: jest.fn().mockResolvedValue([
+                { path: 'Pers/Jean Dupont.md', name: 'Jean Dupont.md' },
+                { path: 'Notes/2026-12-02 - compte-rendu.md', name: '2026-12-02 - compte-rendu.md' }
+            ]),
+            app: {
+                getMetadata: jest.fn().mockImplementation(async (file: any) => {
+                    if (file.path === 'Pers/Jean Dupont.md') {
+                        return { classe: 'Personne', email: 'jean@dupont.fr' };
+                    }
+                    return { classe: 'Note' };
+                })
+            },
+            getClasseFromName: jest.fn().mockReturnValue({ name: 'Personne' }),
+            createFile: jest.fn().mockResolvedValue({ getPath: () => 'Pers/Jean Dupont.md' }),
+            getFromFile: jest.fn().mockResolvedValue(mockClasse)
+        };
+
+        agent = new AgentService(mockVault, ['Personne', 'Note', 'Institution']);
+        agent.confirmAction = async (action) => {
+            confirmCalls.push(action);
+            return confirmResponse;
+        };
+        agent.onAction = (log) => actionLogs.push(log);
+    });
+
+    describe('lister_classes', () => {
+        it('retourne les classes disponibles', async () => {
+            const result = JSON.parse(await agent.executeTool('lister_classes', {}));
+            expect(result.classes).toEqual(['Personne', 'Note', 'Institution']);
+        });
+    });
+
+    describe('chercher', () => {
+        it('trouve par nom de fichier', async () => {
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'dupont' }));
+            expect(result.resultats).toHaveLength(1);
+            expect(result.resultats[0].chemin).toBe('Pers/Jean Dupont.md');
+            expect(result.resultats[0].classe).toBe('Personne');
+        });
+
+        it('trouve dans les métadonnées', async () => {
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'jean@dupont' }));
+            expect(result.resultats).toHaveLength(1);
+        });
+
+        it('filtre par classe', async () => {
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'compte', classe: 'Personne' }));
+            expect(result.resultats).toHaveLength(0);
+        });
+    });
+
+    describe('creer_objet', () => {
+        it('passe par vault.createFile (processes onCreate) après confirmation', async () => {
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin',
+                proprietes: { email: 'marie@martin.fr' }
+            }));
+
+            expect(confirmCalls).toHaveLength(1);
+            expect(confirmCalls[0].tool).toBe('creer_objet');
+            expect(mockVault.createFile).toHaveBeenCalledWith(
+                expect.anything(),
+                'Marie Martin',
+                { properties: { email: 'marie@martin.fr' } }
+            );
+            expect(result.ok).toBe(true);
+            expect(result.chemin).toBe('Pers/Jean Dupont.md');
+        });
+
+        it('refuse une classe inconnue sans appeler createFile', async () => {
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Machin',
+                nom: 'Test'
+            }));
+            expect(result.error).toBeDefined();
+            expect(mockVault.createFile).not.toHaveBeenCalled();
+        });
+
+        it('respecte le refus utilisateur', async () => {
+            confirmResponse = false;
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin'
+            }));
+            expect(result.refused).toBe(true);
+            expect(mockVault.createFile).not.toHaveBeenCalled();
+        });
+
+        it('mode auto : écrit sans confirmation', async () => {
+            agent.setWriteMode('auto');
+            agent.confirmAction = async () => { throw new Error('ne doit pas être appelé'); };
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin'
+            }));
+            expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('maj_propriete', () => {
+        it('passe par classe.updatePropertyValue après confirmation', async () => {
+            const result = JSON.parse(await agent.executeTool('maj_propriete', {
+                chemin: 'Pers/Jean Dupont.md',
+                propriete: 'email',
+                valeur: 'nouveau@dupont.fr'
+            }));
+
+            expect(mockVault.getFromFile).toHaveBeenCalledWith({ path: 'Pers/Jean Dupont.md' });
+            expect(mockClasse.updatePropertyValue).toHaveBeenCalledWith('email', 'nouveau@dupont.fr');
+            expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('ranger', () => {
+        it('passe par classe.update après confirmation', async () => {
+            const result = JSON.parse(await agent.executeTool('ranger', {
+                chemin: 'Pers/Jean Dupont.md'
+            }));
+            expect(mockClasse.update).toHaveBeenCalled();
+            expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('runAgentLoop', () => {
+        it('exécute les tool_calls et renvoie la réponse finale', async () => {
+            const messages: any[] = [{ role: 'user', content: 'Liste les classes' }];
+            let callCount = 0;
+            const mockOllama = {
+                chat: jest.fn().mockImplementation(async (msgs: any[]) => {
+                    callCount++;
+                    if (callCount === 1) {
+                        return {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [{
+                                function: { name: 'lister_classes', arguments: '{}' }
+                            }]
+                        };
+                    }
+                    return { role: 'assistant', content: 'Voici les classes.' };
+                })
+            };
+
+            const final = await agent.runAgentLoop(mockOllama, messages);
+
+            expect(final).toBe('Voici les classes.');
+            expect(mockOllama.chat).toHaveBeenCalledTimes(2);
+            // Historique enrichi : user, assistant(tool_calls), tool, assistant
+            expect(messages).toHaveLength(4);
+            expect(messages[2].role).toBe('tool');
+            expect(JSON.parse(messages[2].content).classes).toEqual(['Personne', 'Note', 'Institution']);
+        });
+
+        it('s\'arrête après la limite d\'itérations', async () => {
+            const messages: any[] = [{ role: 'user', content: 'x' }];
+            const mockOllama = {
+                chat: jest.fn().mockResolvedValue({
+                    role: 'assistant',
+                    content: '',
+                    tool_calls: [{ function: { name: 'lister_classes', arguments: '{}' } }]
+                })
+            };
+            const final = await agent.runAgentLoop(mockOllama, messages);
+            expect(final).toContain('limite');
+            expect(mockOllama.chat).toHaveBeenCalledTimes(8);
+        });
+    });
+
+    describe('getTools', () => {
+        it('expose 6 tools au format Ollama', () => {
+            const tools = agent.getTools();
+            expect(tools.map(t => t.name)).toEqual([
+                'lister_classes', 'schema_classe', 'chercher',
+                'creer_objet', 'maj_propriete', 'ranger'
+            ]);
+            for (const tool of tools) {
+                expect(tool.parameters.type).toBe('object');
+                expect(typeof tool.description).toBe('string');
+            }
+        });
+    });
+});

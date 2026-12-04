@@ -1,0 +1,372 @@
+import { Vault } from 'markdown-crm';
+
+/**
+ * Définition d'un tool exposé au modèle (format Ollama/OpenAI)
+ */
+export interface AgentTool {
+    name: string;
+    description: string;
+    parameters: {
+        type: 'object';
+        properties: { [key: string]: any };
+        required?: string[];
+    };
+}
+
+/**
+ * Mode d'application des actions d'écriture :
+ * - 'confirm' : chaque écriture demande une confirmation à l'utilisateur
+ * - 'auto'    : l'agent écrit directement (confiance accordée)
+ */
+export type WriteMode = 'confirm' | 'auto';
+
+/**
+ * Agent conversationnel branché sur l'API markdown-crm.
+ *
+ * Cohérence des classes garantie : toutes les écritures passent par
+ * vault.createFile / classe.updatePropertyValue / classe.update, donc les
+ * processes (renommage, placement de dossier, defaultValue...) s'exécutent
+ * normalement. Le modèle ne touche JAMAIS les fichiers en direct.
+ */
+export class AgentService {
+    private vault: Vault;
+    private classNames: string[];
+    private writeMode: WriteMode = 'confirm';
+
+    /** Callback optionnel : l'hôte confirme une action d'écriture (true = exécuter) */
+    public confirmAction?: (action: { tool: string; summary: string; args: any }) => Promise<boolean>;
+
+    /** Callback optionnel : trace des actions exécutées (affichage UI) */
+    public onAction?: (log: string) => void;
+
+    constructor(vault: Vault, classNames: string[]) {
+        this.vault = vault;
+        this.classNames = classNames;
+    }
+
+    setClassNames(classNames: string[]): void {
+        this.classNames = classNames;
+    }
+
+    setWriteMode(mode: WriteMode): void {
+        this.writeMode = mode;
+    }
+
+    /**
+     * Définitions des tools au format Ollama (schéma injecté au modèle)
+     */
+    getTools(): AgentTool[] {
+        return [
+            {
+                name: 'lister_classes',
+                description: 'Liste les classes CRM disponibles dans le vault.',
+                parameters: { type: 'object', properties: {} }
+            },
+            {
+                name: 'schema_classe',
+                description: 'Retourne le schéma d\'une classe (propriétés, types, options autorisées) pour créer ou modifier un objet valide.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        classe: { type: 'string', description: 'Nom de la classe (ex: Personne)' }
+                    },
+                    required: ['classe']
+                }
+            },
+            {
+                name: 'chercher',
+                description: 'Recherche des fichiers du vault par mot-clé (nom de fichier, propriétés de métadonnées). Retourne chemin + métadonnées.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        requete: { type: 'string', description: 'Mot-clé recherché' },
+                        classe: { type: 'string', description: 'Filtrer sur une classe CRM (optionnel)' },
+                        limite: { type: 'number', description: 'Nombre max de résultats (défaut 20)' }
+                    },
+                    required: ['requete']
+                }
+            },
+            {
+                name: 'creer_objet',
+                description: 'Crée un nouvel objet CRM (fichier avec frontmatter de classe, processes onCreate : renommage, placement de dossier). Demande le schema_classe avant pour des propriétés valides.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        classe: { type: 'string', description: 'Nom de la classe' },
+                        nom: { type: 'string', description: 'Nom du fichier à créer' },
+                        proprietes: { type: 'object', description: 'Propriétés initiales {nom: valeur}' }
+                    },
+                    required: ['classe', 'nom']
+                }
+            },
+            {
+                name: 'maj_propriete',
+                description: 'Met à jour la valeur d\'une propriété d\'un objet CRM existant (déclenche les processes onPropertyChange).',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        chemin: { type: 'string', description: 'Chemin du fichier dans le vault' },
+                        propriete: { type: 'string', description: 'Nom de la propriété' },
+                        valeur: { type: 'string', description: 'Nouvelle valeur' }
+                    },
+                    required: ['chemin', 'propriete', 'valeur']
+                }
+            },
+            {
+                name: 'ranger',
+                description: 'Recalcule le rangement d\'un objet CRM : renommage selon les processes, placement dans le dossier de son parent ("Rafraîchir l\'objet").',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        chemin: { type: 'string', description: 'Chemin du fichier dans le vault' }
+                    },
+                    required: ['chemin']
+                }
+            }
+        ];
+    }
+
+    /**
+     * Exécute un tool appelé par le modèle. Retourne une chaîne (contenu du
+     * message role:tool renvoyé au modèle).
+     */
+    async executeTool(name: string, args: any): Promise<string> {
+        this.onAction?.(`${name}(${JSON.stringify(args).slice(0, 120)})`);
+        switch (name) {
+            case 'lister_classes':
+                return JSON.stringify({ classes: this.classNames });
+
+            case 'schema_classe':
+                return await this.toolSchemaClasse(args.classe);
+
+            case 'chercher':
+                return await this.toolChercher(args.requete, args.classe, args.limite);
+
+            case 'creer_objet':
+                return await this.toolCreerObjet(args.classe, args.nom, args.proprietes || {});
+
+            case 'maj_propriete':
+                return await this.toolMajPropriete(args.chemin, args.propriete, args.valeur);
+
+            case 'ranger':
+                return await this.toolRanger(args.chemin);
+
+            default:
+                return JSON.stringify({ error: `Tool inconnu: ${name}` });
+        }
+    }
+
+    // ---------- Implémentations des tools ----------
+
+    private async toolSchemaClasse(className: string): Promise<string> {
+        try {
+            const factory = (this.vault as any).getDynamicClassFactory?.();
+            const config = await factory?.getClassConfig?.(className);
+            if (!config) {
+                return JSON.stringify({ error: `Classe inconnue: ${className}. Utilise lister_classes.` });
+            }
+            // Schéma simplifié : nom, type, options, classes liées
+            const schema: any = { className, properties: {} };
+            for (const [key, propConfig] of Object.entries<any>(config.properties || {})) {
+                const prop: any = { type: propConfig.type };
+                if (propConfig.options?.length) {
+                    prop.options = propConfig.options.map((o: any) => (typeof o === 'string' ? o : o.name));
+                }
+                if (propConfig.classes?.length) prop.classes = propConfig.classes;
+                if (propConfig.defaultValue !== undefined) prop.defaultValue = propConfig.defaultValue;
+                if (propConfig.properties) {
+                    prop.properties = Object.fromEntries(
+                        Object.entries<any>(propConfig.properties).map(([k, p]: any) => [k, { type: p.type }])
+                    );
+                }
+                schema.properties[key] = prop;
+            }
+            if (config.parents?.length) {
+                schema.parents = config.parents.map((p: any) => p.property);
+            }
+            return JSON.stringify(schema);
+        } catch (error: any) {
+            return JSON.stringify({ error: error.message });
+        }
+    }
+
+    private async toolChercher(requete: string, classe?: string, limite?: number): Promise<string> {
+        if (!requete || typeof requete !== 'string') {
+            return JSON.stringify({ error: 'requete manquante' });
+        }
+        const limit = Math.min(limite || 20, 50);
+        const needle = requete.toLowerCase();
+        const results: any[] = [];
+        try {
+            const files = await this.vault.listFiles();
+            for (const file of files) {
+                if (!file.path.endsWith('.md')) continue;
+
+                const nameMatch = file.path.toLowerCase().includes(needle);
+
+                // Métadonnées via l'adapter (cache Obsidian)
+                let metadata: any = {};
+                try {
+                    metadata = await (this.vault as any).app?.getMetadata?.(file) || {};
+                } catch { /* pas de métadonnées */ }
+
+                const classeValue = metadata['classe'] || metadata['Classe'];
+                if (classe && String(classeValue || '').toLowerCase() !== String(classe).toLowerCase()) {
+                    continue;
+                }
+
+                let metaMatch = false;
+                for (const [key, value] of Object.entries<any>(metadata)) {
+                    if (typeof value === 'string' && value.toLowerCase().includes(needle)) {
+                        metaMatch = true;
+                        break;
+                    }
+                }
+
+                if (nameMatch || metaMatch) {
+                    results.push({
+                        chemin: file.path,
+                        classe: classeValue,
+                        // valeurs brèves pour rester dans le contexte du modèle
+                        proprietes: Object.fromEntries(
+                            Object.entries<any>(metadata)
+                                .filter(([k]) => k !== 'classe' && k !== 'Classe')
+                                .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 100) : v])
+                        )
+                    });
+                    if (results.length >= limit) break;
+                }
+            }
+            return JSON.stringify({ resultats: results, total: results.length });
+        } catch (error: any) {
+            return JSON.stringify({ error: error.message });
+        }
+    }
+
+    private async toolCreerObjet(classe: string, nom: string, proprietes: any): Promise<string> {
+        if (!this.classNames.includes(classe)) {
+            return JSON.stringify({ error: `Classe inconnue: ${classe}. Utilise lister_classes.` });
+        }
+        if (!nom) {
+            return JSON.stringify({ error: 'nom manquant' });
+        }
+
+        const allowed = await this.confirmWrite('creer_objet', `Créer ${classe} « ${nom} »`, { classe, nom, proprietes });
+        if (!allowed) {
+            return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé la création.' });
+        }
+
+        try {
+            const constructor = (this.vault as any).getClasseFromName?.(classe);
+            if (!constructor) {
+                return JSON.stringify({ error: `Constructeur introuvable pour ${classe}` });
+            }
+            const created = await (this.vault as any).createFile(constructor, nom, { properties: proprietes });
+            const path = created?.getPath ? created.getPath() : created?.path;
+            return JSON.stringify({ ok: true, chemin: path });
+        } catch (error: any) {
+            return JSON.stringify({ error: error.message });
+        }
+    }
+
+    private async toolMajPropriete(chemin: string, propriete: string, valeur: any): Promise<string> {
+        if (!chemin || !propriete) {
+            return JSON.stringify({ error: 'chemin ou propriete manquant' });
+        }
+
+        const allowed = await this.confirmWrite(
+            'maj_propriete',
+            `${chemin} : ${propriete} = ${String(valeur).slice(0, 80)}`,
+            { chemin, propriete, valeur }
+        );
+        if (!allowed) {
+            return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé la modification.' });
+        }
+
+        try {
+            const classe = await (this.vault as any).getFromFile?.({ path: chemin });
+            if (!classe) {
+                return JSON.stringify({ error: `Fichier introuvable ou pas un objet CRM: ${chemin}` });
+            }
+            await classe.updatePropertyValue(propriete, valeur);
+            const newPath = classe.getPath();
+            return JSON.stringify({
+                ok: true,
+                chemin: newPath || chemin,
+                note: newPath !== chemin ? 'Le fichier a été renommé/déplacé par les processes.' : undefined
+            });
+        } catch (error: any) {
+            return JSON.stringify({ error: error.message });
+        }
+    }
+
+    private async toolRanger(chemin: string): Promise<string> {
+        if (!chemin) {
+            return JSON.stringify({ error: 'chemin manquant' });
+        }
+        const allowed = await this.confirmWrite('ranger', `Rafraîchir l'objet ${chemin}`, { chemin });
+        if (!allowed) {
+            return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé l\'opération.' });
+        }
+        try {
+            const classe = await (this.vault as any).getFromFile?.({ path: chemin });
+            if (!classe) {
+                return JSON.stringify({ error: `Fichier introuvable ou pas un objet CRM: ${chemin}` });
+            }
+            await classe.update();
+            const newPath = classe.getPath();
+            return JSON.stringify({ ok: true, chemin: newPath || chemin });
+        } catch (error: any) {
+            return JSON.stringify({ error: error.message });
+        }
+    }
+
+    private async confirmWrite(tool: string, summary: string, args: any): Promise<boolean> {
+        if (this.writeMode === 'auto') return true;
+        if (!this.confirmAction) return false;
+        return this.confirmAction({ tool, summary, args });
+    }
+
+    /**
+     * Boucle agent : envoie l'historique au modèle, exécute les tools
+     * demandés, renvoie leurs résultats, recommence jusqu'à la réponse
+     * finale (ou limite d'itérations).
+     *
+     * @returns le texte final de l'assistant
+     */
+    async runAgentLoop(
+        ollama: { chat: (messages: any[], options?: any) => Promise<any> },
+        messages: any[],
+        onToken?: (t: string) => void
+    ): Promise<string> {
+        const MAX_ITERATIONS = 8;
+        for (let i = 0; i < MAX_ITERATIONS; i++) {
+            const response = await ollama.chat(messages, {
+                tools: this.getTools(),
+                onToken
+            });
+
+            if (response.tool_calls?.length) {
+                messages.push({ role: 'assistant', content: response.content || '', tool_calls: response.tool_calls });
+                for (const toolCall of response.tool_calls) {
+                    // Ollama renvoie arguments en objet (non-streaming) ou en
+                    // chaîne JSON (fragmenté en streaming) : gérer les deux
+                    let args: any = {};
+                    const rawArgs = toolCall.function?.arguments;
+                    if (typeof rawArgs === 'string' && rawArgs) {
+                        try { args = JSON.parse(rawArgs); } catch { /* fragmenté */ }
+                    } else if (rawArgs && typeof rawArgs === 'object') {
+                        args = rawArgs;
+                    }
+                    const result = await this.executeTool(toolCall.function.name, args);
+                    messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
+                }
+                continue;
+            }
+
+            messages.push({ role: 'assistant', content: response.content });
+            return response.content;
+        }
+        return "J'ai atteint la limite d'actions pour cette requête. Reformule ou valide les actions déjà proposées.";
+    }
+}

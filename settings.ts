@@ -378,5 +378,79 @@ export class CRMSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           });
       });
+
+    // ============ Intelligence artificielle (Ollama) ============
+    containerEl.createEl("h3", { text: "Intelligence Artificielle (Ollama)" });
+
+    // Activer l'IA
+    new Setting(containerEl)
+      .setName("Activer l'assistant IA")
+      .setDesc("Chat latéral et mode agent via Ollama (local). Nécessite un rechargement du plugin après activation/désactivation.")
+      .addToggle((toggle) => {
+        toggle
+          .setValue(this.plugin.settings.ollamaEnabled)
+          .onChange(async (value) => {
+            this.plugin.settings.ollamaEnabled = value;
+            await this.plugin.saveSettings();
+          });
+      });
+
+    // URL Ollama
+    new Setting(containerEl)
+      .setName("URL Ollama")
+      .setDesc("URL de l'API Ollama (ex: http://localhost:11434).")
+      .addText((text) => {
+        text
+          .setPlaceholder("http://localhost:11434")
+          .setValue(this.plugin.settings.ollamaUrl || "http://localhost:11434")
+          .onChange(async (value) => {
+            this.plugin.settings.ollamaUrl = value;
+            await this.plugin.saveSettings();
+          });
+      });
+
+    // Modèle
+    new Setting(containerEl)
+      .setName("Modèle")
+      .setDesc("Modèle Ollama avec support des tools/function calling (ex: qwen3:8b, llama3.1).")
+      .addText((text) => {
+        text
+          .setPlaceholder("qwen3:8b")
+          .setValue(this.plugin.settings.ollamaModel || "qwen3:8b")
+          .onChange(async (value) => {
+            this.plugin.settings.ollamaModel = value;
+            await this.plugin.saveSettings();
+          });
+      });
+
+    // Température
+    new Setting(containerEl)
+      .setName("Température")
+      .setDesc("Créativité du modèle (0.0 = précis, 1.0 = créatif). Recommandé: 0.1.")
+      .addSlider((slider) => {
+        slider
+          .setLimits(0, 1, 0.1)
+          .setValue(this.plugin.settings.ollamaTemperature ?? 0.1)
+          .setDynamicTooltip()
+          .onChange(async (value) => {
+            this.plugin.settings.ollamaTemperature = value;
+            await this.plugin.saveSettings();
+          });
+      });
+
+    // Mode d'écriture de l'agent
+    new Setting(containerEl)
+      .setName("Mode d'écriture de l'agent")
+      .setDesc("'Confirmation' : chaque création/modification est proposée avant exécution. 'Auto' : l'agent écrit sans confirmation.")
+      .addDropdown((dropdown) => {
+        dropdown
+          .addOption("confirm", "Confirmation (recommandé)")
+          .addOption("auto", "Auto (sans confirmation)")
+          .setValue(this.plugin.settings.aiWriteMode || "confirm")
+          .onChange(async (value) => {
+            this.plugin.settings.aiWriteMode = value as any;
+            await this.plugin.saveSettings();
+          });
+      });
   }
 }

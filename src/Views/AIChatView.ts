@@ -1,0 +1,182 @@
+import { ItemView, Modal, WorkspaceLeaf } from 'obsidian';
+import type { AgentService, OllamaService } from 'src/Services/IA';
+
+export const VIEW_TYPE_AI_CHAT = 'crm-ai-chat-view';
+
+/**
+ * Petit modal de confirmation pour les actions d'écriture de l'agent.
+ * Réutilise le pattern AIExtractModal : l'agent propose, l'utilisateur valide.
+ */
+export class AgentConfirmModal extends Modal {
+    constructor(app: any, private summary: string, private onResult: (ok: boolean) => void) {
+        super(app);
+    }
+
+    onOpen() {
+        const { contentEl } = this;
+        contentEl.createEl('h3', { text: 'Action proposée par l\'agent' });
+        contentEl.createEl('p', { text: this.summary });
+        contentEl.addClass('crm-agent-confirm');
+
+        const buttonRow = contentEl.createDiv();
+        buttonRow.style.display = 'flex';
+        buttonRow.style.gap = '8px';
+        buttonRow.style.justifyContent = 'flex-end';
+
+        const refuse = buttonRow.createEl('button', { text: 'Refuser' });
+        refuse.onclick = () => { this.close(); this.onResult(false); };
+
+        const accept = buttonRow.createEl('button', { text: 'Appliquer' });
+        accept.addClass('mod-cta');
+        accept.onclick = () => { this.close(); this.onResult(true); };
+    }
+
+    onClose() {
+        this.contentEl.empty();
+    }
+}
+
+/**
+ * Fenêtre de chat IA dans le sidebar droit.
+ * Mode agent : le modèle peut appeler les tools du AgentService (recherche
+ * en lecture directe ; création/modification derrière une confirmation).
+ */
+export class AIChatView extends ItemView {
+    private agent: AgentService | null = null;
+    private ollama: OllamaService | null = null;
+    private history: any[] = [];
+    private messagesEl!: HTMLElement;
+    private inputEl!: HTMLTextAreaElement;
+    private busy = false;
+
+    constructor(leaf: WorkspaceLeaf, private getServices: () => { agent: AgentService | null; ollama: OllamaService | null }) {
+        super(leaf);
+    }
+
+    getViewType() { return VIEW_TYPE_AI_CHAT; }
+    getDisplayText() { return 'Assistant CRM'; }
+    getIcon() { return 'bot'; }
+
+    /**
+     * Historique partagé entre rechargements de la vue.
+     */
+    static persistentHistory: any[] = [];
+
+    async onOpen() {
+        const { contentEl } = this;
+        contentEl.empty();
+        contentEl.addClass('crm-ai-chat');
+
+        // -- Zone messages
+        this.messagesEl = contentEl.createDiv({ cls: 'crm-ai-chat-messages' });
+
+        // -- Barre d'entrée
+        const inputRow = contentEl.createDiv({ cls: 'crm-ai-chat-input-row' });
+        this.inputEl = inputRow.createEl('textarea', { cls: 'crm-ai-chat-input' });
+        this.inputEl.placeholder = 'Demandez au CRM… (ex: "range les notes non classées")';
+        this.inputEl.rows = 3;
+
+        const sendBtn = inputRow.createEl('button', { text: 'Envoyer', cls: 'crm-ai-chat-send mod-cta' });
+        sendBtn.onclick = () => this.handleSend();
+
+        this.inputEl.addEventListener('keydown', (evt) => {
+            if (evt.key === 'Enter' && !evt.shiftKey) {
+                evt.preventDefault();
+                this.handleSend();
+            }
+        });
+
+        // Restaure l'historique persistant
+        this.history = AIChatView.persistentHistory;
+        if (this.history.length === 0) {
+            this.addMessage('assistant', 'Bonjour ! Je suis l\'assistant CRM. Je peux chercher dans le vault, créer des objets, mettre à jour des propriétés ou reclasser des fichiers — chaque modification vous sera proposée pour validation.');
+        } else {
+            for (const msg of this.history) {
+                if (msg.role === 'user' || msg.role === 'assistant') {
+                    this.addMessage(msg.role, msg.content);
+                }
+            }
+        }
+    }
+
+    async onClose() {
+        AIChatView.persistentHistory = this.history;
+        this.contentEl.empty();
+    }
+
+    private async handleSend() {
+        if (this.busy) return;
+        const text = this.inputEl.value.trim();
+        if (!text) return;
+
+        const { agent, ollama } = this.getServices();
+        if (!agent || !ollama) {
+            this.addMessage('assistant', 'Les services IA ne sont pas initialisés. Activez Ollama dans les réglages du plugin et vérifiez que le serveur tourne.');
+            return;
+        }
+
+        this.busy = true;
+        this.inputEl.value = '';
+        this.addMessage('user', text);
+        this.history.push({ role: 'user', content: text });
+
+        // Bulle de réponse en streaming
+        const bubble = this.addMessage('assistant', '');
+        const statusEl = this.addStatus();
+
+        try {
+            // Confirmation utilisateur pour les écritures (mode 'confirm')
+            agent.confirmAction = async (action) => {
+                return new Promise<boolean>((resolve) => {
+                    new AgentConfirmModal(this.app, action.summary, resolve).open();
+                });
+            };
+            agent.onAction = (log) => { statusEl.textContent = log; };
+
+            const systemPrompt =
+                'Tu es l\'assistant CRM d\'un vault Obsidian piloté par le plugin markdown-crm. ' +
+                'Toute création ou modification DOIT passer par les tools fournis (creer_objet, maj_propriete, ranger) : ' +
+                'ne demande jamais à l\'utilisateur d\'éditer les fichiers à la main. ' +
+                'Avant de créer un objet, consulte schema_classe pour des propriétés valides. ' +
+                'Réponds en français, de façon concise.';
+
+            const messages = [
+                { role: 'system', content: systemPrompt },
+                ...this.history
+            ];
+
+            await agent.runAgentLoop(ollama, messages, (token: string) => {
+                bubble.textContent += token;
+                this.scrollToBottom();
+            });
+
+            // runAgentLoop pousse la réponse finale dans messages ; on
+            // synchronise l'historique de la vue (sans le prompt système)
+            this.history = messages.slice(1);
+            AIChatView.persistentHistory = this.history;
+        } catch (error: any) {
+            bubble.textContent = `Erreur : ${error.message}`;
+        } finally {
+            statusEl.remove();
+            this.busy = false;
+            this.scrollToBottom();
+        }
+    }
+
+    private addMessage(role: 'user' | 'assistant', content: string): HTMLElement {
+        const msg = this.messagesEl.createDiv({ cls: `crm-ai-chat-msg crm-ai-chat-${role}` });
+        msg.textContent = content;
+        this.scrollToBottom();
+        return msg;
+    }
+
+    private addStatus(): HTMLElement {
+        const status = this.messagesEl.createDiv({ cls: 'crm-ai-chat-status' });
+        this.scrollToBottom();
+        return status;
+    }
+
+    private scrollToBottom() {
+        this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
+    }
+}

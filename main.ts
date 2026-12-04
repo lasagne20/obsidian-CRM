@@ -6,6 +6,8 @@ import { CRMSettingTab } from 'settings';
 import { FileFolderManager } from 'src/FileFolderManager';
 import { ClassFileModals } from 'src/Modals/Modals';
 import { EmailCaptureModal } from 'src/Modals/EmailCaptureModal';
+import { OllamaService, AgentService } from 'src/Services/IA';
+import { AIChatView, VIEW_TYPE_AI_CHAT } from 'src/Views/AIChatView';
 
 // The CRM map display (DynamicMap) expects Leaflet as a global `L`
 (window as any).L = L;
@@ -23,6 +25,12 @@ interface Settings extends ISettings {
   hideInFileExplorer: boolean;
   underlineFolderWithNote: boolean;
   breadcrumbClickOpensNote: boolean;
+  // Intelligence artificielle (Ollama)
+  ollamaEnabled: boolean;
+  ollamaUrl: string;
+  ollamaModel: string;
+  ollamaTemperature: number;
+  aiWriteMode: 'confirm' | 'auto';
   classePropertyName: string;
   classePropertyAliases: string[];
   deleteAliasesAfterMigration: boolean;
@@ -43,6 +51,11 @@ const DEFAULT_SETTINGS: Settings = {
   hideInFileExplorer: true,
   underlineFolderWithNote: true,
   breadcrumbClickOpensNote: true,
+  ollamaEnabled: true,
+  ollamaUrl: "http://localhost:11434",
+  ollamaModel: "qwen3:8b",
+  ollamaTemperature: 0.1,
+  aiWriteMode: 'confirm',
   classePropertyName: 'classe',
   classePropertyAliases: ['Classe'],
   deleteAliasesAfterMigration: true,
@@ -63,6 +76,8 @@ export default class CRM extends Plugin {
   private folderManager: FileFolderManager | null = null;
   private classFileModals: ClassFileModals | null = null;
   public loadedClassNames: string[] = [];
+  public ollamaService: OllamaService | null = null;
+  public agentService: AgentService | null = null;
 
   async onload() {
     // Build marker: proves which main.js build is actually loaded.
@@ -124,7 +139,37 @@ export default class CRM extends Plugin {
     // Load class names from YAML config files
     const knownClasses = await this.loadClassNamesFromConfig();
     this.loadedClassNames = knownClasses; // Store for settings display
-    
+
+    // Initialize AI services (Ollama + agent branché sur l'API markdown-crm)
+    if (this.settings.ollamaEnabled) {
+      this.ollamaService = new OllamaService({
+        url: this.settings.ollamaUrl,
+        model: this.settings.ollamaModel,
+        temperature: this.settings.ollamaTemperature
+      });
+      this.agentService = new AgentService(this.vault, knownClasses);
+      this.agentService.setWriteMode(this.settings.aiWriteMode);
+
+      // Fenêtre de chat IA (sidebar droit)
+      this.registerView(VIEW_TYPE_AI_CHAT, (leaf) => new AIChatView(leaf, () => ({
+        agent: this.agentService,
+        ollama: this.ollamaService
+      })));
+      this.addRibbonIcon('bot', 'Assistant CRM', () => this.activateAIChat());
+      this.addCommand({
+        id: 'open-ai-chat',
+        name: '🤖 Assistant CRM (chat)',
+        callback: () => this.activateAIChat()
+      });
+      this.addCommand({
+        id: 'test-ollama-connection',
+        name: '🤖 Tester la connexion Ollama',
+        callback: async () => {
+          await this.ollamaService?.testConnection();
+        }
+      });
+    }
+
     for (const className of knownClasses) {
       this.addCommand({
         id: `open-${className.toLowerCase()}`,
@@ -383,6 +428,36 @@ export default class CRM extends Plugin {
         breadcrumbClickOpensNote: this.settings.breadcrumbClickOpensNote
       });
     }
+
+    // Update AI services (vue et commandes enregistrées au chargement :
+    // activer/désactiver Ollama nécessite de recharger le plugin)
+    if (this.ollamaService) {
+      this.ollamaService.updateOptions({
+        url: this.settings.ollamaUrl,
+        model: this.settings.ollamaModel,
+        temperature: this.settings.ollamaTemperature
+      });
+    }
+    if (this.agentService) {
+      this.agentService.setWriteMode(this.settings.aiWriteMode);
+    }
+  }
+
+  /**
+   * Ouvre (ou révèle) la fenêtre de chat IA dans le sidebar droit.
+   */
+  async activateAIChat() {
+    const { workspace } = this.app;
+    const existing = workspace.getLeavesOfType(VIEW_TYPE_AI_CHAT);
+    if (existing.length > 0) {
+      workspace.revealLeaf(existing[0]);
+      return;
+    }
+    const leaf = workspace.getRightLeaf(false);
+    if (leaf) {
+      await leaf.setViewState({ type: VIEW_TYPE_AI_CHAT, active: true });
+      workspace.revealLeaf(leaf);
+    }
   }
 
   /**
@@ -453,11 +528,14 @@ export default class CRM extends Plugin {
   }
 
   onunload() {
-    
+
     // Cleanup folder manager
     if (this.folderManager) {
       this.folderManager.destroy();
       this.folderManager = null;
     }
+
+    // Cleanup AI chat view
+    this.app.workspace.detachLeavesOfType(VIEW_TYPE_AI_CHAT);
   }
 }
