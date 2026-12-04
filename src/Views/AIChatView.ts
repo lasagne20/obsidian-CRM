@@ -132,9 +132,16 @@ export class AIChatView extends ItemView {
                 });
             };
             agent.onAction = (log) => { statusEl.textContent = log; };
+            // L'agent refait un passage après un rappel "cherche d'abord" :
+            // on repart d'une bulle vide pour ne pas afficher la 1re réponse
+            agent.onRestart = () => { bubble.textContent = ''; };
 
             const systemPrompt =
                 'Tu es l\'assistant CRM d\'un vault Obsidian piloté par le plugin markdown-crm. ' +
+                'TES SEULES SOURCES D\'INFORMATION SONT LES TOOLS : pour toute question sur une personne, un lieu, une institution, une note ou un historique du vault, ' +
+                'tu DOIS appeler l\'outil chercher AVANT de répondre — ne réponds JAMAIS de tête et ne prétends jamais ne pas avoir accès aux données. ' +
+                'Décompose la question en mots-clés pertinents (nom, ville, fonction) et cherche avec eux. ' +
+                'Si les résultats ne contiennent pas la réponse, dis clairement que l\'information n\'est pas dans le vault. ' +
                 'Toute création ou modification DOIT passer par les tools fournis (creer_objet, maj_propriete, ranger) : ' +
                 'ne demande jamais à l\'utilisateur d\'éditer les fichiers à la main. ' +
                 'Avant de créer un objet, consulte schema_classe pour des propriétés valides. ' +

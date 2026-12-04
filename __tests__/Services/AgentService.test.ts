@@ -69,6 +69,21 @@ describe('AgentService', () => {
             expect(result.resultats).toHaveLength(1);
         });
 
+        it('trouve dans les métadonnées imbriquées (postes[].poste = Maire)', async () => {
+            mockVault.app.getMetadata = jest.fn().mockImplementation(async (file: any) => {
+                if (file.path === 'Pers/Jean Dupont.md') {
+                    return {
+                        classe: 'Personne',
+                        postes: [{ institution: '[[mairie de Saint-Pierre-de-Mésage]]', poste: 'Maire' }]
+                    };
+                }
+                return { classe: 'Note' };
+            });
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'maire' }));
+            expect(result.resultats).toHaveLength(1);
+            expect(result.resultats[0].chemin).toBe('Pers/Jean Dupont.md');
+        });
+
         it('filtre par classe', async () => {
             const result = JSON.parse(await agent.executeTool('chercher', { requete: 'compte', classe: 'Personne' }));
             expect(result.resultats).toHaveLength(0);
@@ -190,6 +205,42 @@ describe('AgentService', () => {
             const final = await agent.runAgentLoop(mockOllama, messages);
             expect(final).toContain('limite');
             expect(mockOllama.chat).toHaveBeenCalledTimes(8);
+        });
+
+        it('rappelle la recherche quand le modèle répond sans avoir cherché', async () => {
+            const messages: any[] = [{ role: 'user', content: 'Qui est le maire de Saint-Pierre-de-Mésage ?' }];
+            let callCount = 0;
+            const onRestart = jest.fn();
+            agent.onRestart = onRestart;
+            const mockOllama = {
+                chat: jest.fn().mockImplementation(async () => {
+                    callCount++;
+                    if (callCount === 1) {
+                        // Réponse "je n'ai pas accès aux données" sans tool
+                        return { role: 'assistant', content: 'Je ne dispose pas des données.' };
+                    }
+                    return { role: 'assistant', content: 'D\'après le vault, le maire est Jean Dupont.' };
+                })
+            };
+
+            const final = await agent.runAgentLoop(mockOllama, messages);
+
+            expect(mockOllama.chat).toHaveBeenCalledTimes(2);
+            expect(final).toContain('Jean Dupont');
+            expect(onRestart).toHaveBeenCalledTimes(1);
+            // Le rappel est dans l'historique
+            const reminder = messages.find((m: any) => m.role === 'user' && String(m.content).startsWith('Rappel'));
+            expect(reminder).toBeDefined();
+        });
+
+        it('pas de rappel pour les messages de conversation (salutations)', async () => {
+            const messages: any[] = [{ role: 'user', content: 'Bonjour, merci pour ton aide' }];
+            const mockOllama = {
+                chat: jest.fn().mockResolvedValue({ role: 'assistant', content: 'Avec plaisir !' })
+            };
+            const final = await agent.runAgentLoop(mockOllama, messages);
+            expect(final).toBe('Avec plaisir !');
+            expect(mockOllama.chat).toHaveBeenCalledTimes(1);
         });
     });
 

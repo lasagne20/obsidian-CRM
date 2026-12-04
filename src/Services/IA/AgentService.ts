@@ -32,12 +32,18 @@ export class AgentService {
     private vault: Vault;
     private classNames: string[];
     private writeMode: WriteMode = 'confirm';
+    /** Exiger au moins une recherche (tool) avant toute réponse (défaut : oui) */
+    private requireToolFirst = true;
 
     /** Callback optionnel : l'hôte confirme une action d'écriture (true = exécuter) */
     public confirmAction?: (action: { tool: string; summary: string; args: any }) => Promise<boolean>;
 
     /** Callback optionnel : trace des actions exécutées (affichage UI) */
     public onAction?: (log: string) => void;
+
+    /** Callback optionnel : la bulle de réponse doit être réinitialisée
+     *  (l'agent refait un passage après un rappel "cherche d'abord") */
+    public onRestart?: () => void;
 
     constructor(vault: Vault, classNames: string[]) {
         this.vault = vault;
@@ -216,8 +222,11 @@ export class AgentService {
                 }
 
                 let metaMatch = false;
-                for (const [key, value] of Object.entries<any>(metadata)) {
-                    if (typeof value === 'string' && value.toLowerCase().includes(needle)) {
+                for (const [, value] of Object.entries<any>(metadata)) {
+                    // Les valeurs imbriquées (ex: postes[].poste = "Maire")
+                    // sont sérialisées pour être cherchées aussi
+                    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+                    if (serialized && serialized.toLowerCase().includes(needle)) {
                         metaMatch = true;
                         break;
                     }
@@ -328,9 +337,24 @@ export class AgentService {
     }
 
     /**
+     * Une question "de conversation" (salutations, remerciements) n'a pas
+     * besoin de recherche dans le vault : pas de rappel pour celles-là.
+     */
+    private isChitChat(text: string): boolean {
+        const t = text.trim().toLowerCase();
+        if (t.split(/\s+/).length < 3) return true;
+        return /^(bonjour|salut|hello|merci|coucou)\b/.test(t);
+    }
+
+    /**
      * Boucle agent : envoie l'historique au modèle, exécute les tools
      * demandés, renvoie leurs résultats, recommence jusqu'à la réponse
      * finale (ou limite d'itérations).
+     *
+     * Garde-fou "recherche d'abord" : si le modèle répond SANS avoir appelé
+     * aucun tool sur une question factuelle, un rappel est injecté et un
+     * second passage est exécuté (une seule fois) — sinon le modèle répond
+     * "je n'ai pas accès aux données" sans même chercher dans le vault.
      *
      * @returns le texte final de l'assistant
      */
@@ -340,6 +364,8 @@ export class AgentService {
         onToken?: (t: string) => void
     ): Promise<string> {
         const MAX_ITERATIONS = 8;
+        let toolsUsed = false;
+        let reminded = false;
         for (let i = 0; i < MAX_ITERATIONS; i++) {
             const response = await ollama.chat(messages, {
                 tools: this.getTools(),
@@ -347,6 +373,7 @@ export class AgentService {
             });
 
             if (response.tool_calls?.length) {
+                toolsUsed = true;
                 messages.push({ role: 'assistant', content: response.content || '', tool_calls: response.tool_calls });
                 for (const toolCall of response.tool_calls) {
                     // Ollama renvoie arguments en objet (non-streaming) ou en
@@ -361,6 +388,21 @@ export class AgentService {
                     const result = await this.executeTool(toolCall.function.name, args);
                     messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
                 }
+                continue;
+            }
+
+            // Réponse finale sans AUCUN tool utilisé : rappeler au modèle de
+            // chercher dans le vault avant de répondre (une seule fois)
+            const lastUser = [...messages].reverse().find(m => m.role === 'user');
+            if (this.requireToolFirst && !toolsUsed && !reminded
+                && lastUser && !this.isChitChat(lastUser.content)) {
+                reminded = true;
+                messages.push({ role: 'assistant', content: response.content });
+                messages.push({
+                    role: 'user',
+                    content: 'Rappel : avant de répondre à une question sur le vault, tu DOIS d\'abord utiliser l\'outil chercher avec les mots-clés pertinents. Réponds ensuite uniquement à partir des résultats trouvés. Si l\'information est absente du vault, dis simplement qu\'elle ne s\'y trouve pas.'
+                });
+                this.onRestart?.();
                 continue;
             }
 
