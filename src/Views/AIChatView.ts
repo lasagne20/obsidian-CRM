@@ -148,7 +148,7 @@ export class AIChatView extends ItemView {
                 'STRATÉGIE D\'INVESTIGATION : décompose la question en plusieurs recherches. Pour un rôle ou un poste (ex: "qui est le président de TE38 ?"), cherche à la fois le nom de l\'institution ET les fiches des personnes liées : les postes sont stockés dans les fiches Personne (postes[].poste), pas dans la fiche de l\'institution. ' +
                 'Si un résultat mentionne d\'autres fiches (noms de personnes, institutions, liens [[...]]), fais d\'autres recherches sur ces noms pour en extraire les détails AVANT de conclure. ' +
                 'Si après plusieurs recherches les résultats ne contiennent pas la réponse, dis clairement que l\'information n\'est pas dans le vault — sans JAMAIS renvoyer vers un site web externe ou suggérer de contacter quelqu\'un. ' +
-                'Quand tu cites un objet du vault (personne, lieu, institution, note), utilise son nom de fichier EXACT tel que trouvé par les tools : il sera rendu cliquable. ' +
+                'Intègre les noms des objets du vault naturellement dans ta phrase (nom de fichier exact, sans extension ni chemin) : ils deviennent automatiquement cliquables. Ne mentionne JAMAIS de chemin de fichier, de nom de fichier .md ou de "fiche accessible ici" dans tes réponses — juste le nom. ' +
                 'Toute création ou modification DOIT passer par les tools fournis (creer_objet, maj_propriete, ranger) : ' +
                 'ne demande jamais à l\'utilisateur d\'éditer les fichiers à la main. ' +
                 'Avant de créer un objet, consulte schema_classe pour des propriétés valides. ' +
