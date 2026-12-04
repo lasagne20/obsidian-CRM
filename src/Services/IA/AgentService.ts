@@ -102,6 +102,14 @@ export class AgentService {
      */
     public lastReferencedPaths: string[] = [];
 
+    /**
+     * Recherche web optionnelle : si fournie (activée dans le chat), le tool
+     * chercher_web est exposé au modèle pour compléter les infos manquantes
+     * (adresse, site, type d'établissement...). Injectée par l'hôte pour
+     * éviter toute dépendance directe à l'API Obsidian ici.
+     */
+    public webSearch?: (requete: string) => Promise<string>;
+
     constructor(vault: Vault, classNames: string[]) {
         this.vault = vault;
         this.classNames = classNames;
@@ -119,7 +127,7 @@ export class AgentService {
      * Définitions des tools au format Ollama (schéma injecté au modèle)
      */
     getTools(): AgentTool[] {
-        return [
+        const tools: AgentTool[] = [
             {
                 name: 'lister_classes',
                 description: 'Liste les classes CRM disponibles dans le vault.',
@@ -187,6 +195,20 @@ export class AgentService {
                 }
             }
         ];
+        if (this.webSearch) {
+            tools.push({
+                name: 'chercher_web',
+                description: 'Recherche sur le web (titre + URL des résultats). À utiliser pour compléter des informations manquantes du vault : adresse, site web, type d\'établissement, actualités...',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        requete: { type: 'string', description: 'Requête de recherche web' }
+                    },
+                    required: ['requete']
+                }
+            });
+        }
+        return tools;
     }
 
     /**
@@ -213,6 +235,16 @@ export class AgentService {
 
             case 'ranger':
                 return await this.toolRanger(args.chemin);
+
+            case 'chercher_web':
+                if (!this.webSearch) {
+                    return JSON.stringify({ error: 'Recherche web désactivée.' });
+                }
+                try {
+                    return await this.webSearch(args.requete);
+                } catch (e: any) {
+                    return JSON.stringify({ error: `Recherche web indisponible : ${e?.message}` });
+                }
 
             default:
                 // Tool inconnu ou nom vide (function calling dégradé) : lister
@@ -382,6 +414,15 @@ export class AgentService {
             return JSON.stringify({ error: 'nom manquant' });
         }
 
+        // Rangement : une fiche sans parent valide reste à la racine au lieu
+        // d'être placée dans son dossier (Institution sans Lieu, Personne sans
+        // institution). Refuser AVANT la confirmation, avec une consigne que
+        // le modèle peut suivre (demander à l'utilisateur / créer le parent).
+        const parentError = await this.validateParentForCreation(classe, proprietes);
+        if (parentError) {
+            return JSON.stringify({ error: parentError });
+        }
+
         const allowed = await this.confirmWrite('creer_objet', `Créer ${classe} « ${nom} »`, { classe, nom, proprietes });
         if (!allowed) {
             return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé la création.' });
@@ -462,6 +503,91 @@ export class AgentService {
     }
 
     /**
+     * Valide qu'une création a de quoi être rangée : si la classe a un parent
+     * configuré (parents/parent), au moins une propriété parente doit être
+     * fournie ET référencer un fichier existant du vault. Retourne un message
+     * d'erreur guidant le modèle (demander à l'utilisateur / créer le parent),
+     * ou null si la création peut suivre.
+     */
+    private async validateParentForCreation(classe: string, proprietes: any): Promise<string | null> {
+        const factory = (this.vault as any).getDynamicClassFactory?.();
+        const config = await factory?.getClassConfig?.(classe);
+        if (!config) return null; // config inaccessible : laisser passer
+
+        const parentProps: string[] = [];
+        if (Array.isArray(config.parents)) {
+            parentProps.push(...config.parents.map((p: any) => p?.property).filter(Boolean));
+        } else if (config.parent?.property) {
+            parentProps.push(config.parent.property);
+        }
+        if (!parentProps.length) return null; // classe sans parent : rien à valider
+
+        const isEmpty = (v: any) =>
+            v === undefined || v === null || v === '' ||
+            (Array.isArray(v) && v.length === 0);
+        const provided = parentProps.filter((p) => !isEmpty(proprietes?.[p]));
+        if (!provided.length) {
+            return `La classe ${classe} doit être rattachée à un parent (${parentProps.join(' ou ')}) pour être rangée dans son dossier — sinon la fiche resterait à la racine du vault. ` +
+                `Si tu n'as pas cette information, DEMANDE-la à l'utilisateur au lieu de créer une fiche incomplète. ` +
+                `Si le parent est connu, passe-le dans proprietes sous forme de lien [[nom du fichier existant]].`;
+        }
+
+        // Chaque référence de type fichier (directe ou imbriquée dans une
+        // ObjectProperty, ex: postes[].institution) doit exister dans le vault
+        const files = await this.vault.listFiles();
+        const existing = new Set(
+            files.map((f: any) => AgentService.normalizeSearch((f.path.split('/').pop() || '').replace(/\.md$/, '')))
+        );
+        for (const p of provided) {
+            const refs = AgentService.collectFileRefs(proprietes[p], config.properties?.[p]);
+            for (const ref of refs) {
+                const n = AgentService.normalizeSearch(ref.replace(/\.md$/, ''));
+                if (!existing.has(n)) {
+                    return `Le parent « ${ref} » (${p}) n'existe pas dans le vault : la fiche serait mal rangée. ` +
+                        `Crée d'abord ce parent avec creer_objet (après schema_classe), ` +
+                        `ou DEMANDE à l'utilisateur la bonne localisation (lieu, institution) au lieu d'inventer.`;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Extrait les références de fichiers d'une valeur de propriété parente :
+     * - FileProperty/MultiFileProperty : la valeur (chaîne ou [[lien]])
+     * - ObjectProperty (ex: postes) : les feuilles de type fichier
+     *   (postes[].institution), en ignorant les autres champs (poste, ...)
+     */
+    static collectFileRefs(value: any, propConfig: any, out: string[] = []): string[] {
+        if (value == null || !propConfig) return out;
+        const isFileType = (t?: string) => t === 'FileProperty' || t === 'MultiFileProperty';
+
+        if (isFileType(propConfig.type)) {
+            const vals = Array.isArray(value) ? value : [value];
+            for (const v of vals) {
+                if (typeof v === 'string') {
+                    const m = v.match(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/);
+                    out.push((m ? m[1] : v).trim());
+                }
+            }
+        } else if (propConfig.properties) {
+            const nested = Object.entries<any>(propConfig.properties)
+                .filter(([k, pc]) => isFileType(pc.type))
+                .map(([k]) => k);
+            const walk = (v: any) => {
+                if (Array.isArray(v)) { v.forEach(walk); return; }
+                if (v && typeof v === 'object') {
+                    for (const k of nested) {
+                        AgentService.collectFileRefs(v[k], propConfig.properties[k], out);
+                    }
+                }
+            };
+            walk(value);
+        }
+        return out;
+    }
+
+    /**
      * Une question "de conversation" (salutations, remerciements) n'a pas
      * besoin de recherche dans le vault : pas de rappel pour celles-là.
      */
@@ -490,7 +616,8 @@ export class AgentService {
     async runAgentLoop(
         ollama: { chat: (messages: any[], options?: any) => Promise<any> },
         messages: any[],
-        onToken?: (t: string) => void
+        onToken?: (t: string) => void,
+        signal?: AbortSignal
     ): Promise<string> {
         const MAX_ITERATIONS = 8;
         this.lastReferencedPaths = [];
@@ -502,7 +629,8 @@ export class AgentService {
         for (let i = 0; i < MAX_ITERATIONS; i++) {
             const response = await ollama.chat(messages, {
                 tools: this.getTools(),
-                onToken
+                onToken,
+                signal
             });
 
             if (response.tool_calls?.length) {

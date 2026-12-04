@@ -170,6 +170,101 @@ describe('AgentService', () => {
         });
     });
 
+    describe('creer_objet - validation du parent (rangement)', () => {
+        // Config Personne : parents postes (ObjectProperty → institution
+        // FileProperty) et lieu (FileProperty), comme Personne.yaml
+        const personneConfig = {
+            className: 'Personne',
+            parents: [{ property: 'postes' }, { property: 'lieu' }],
+            properties: {
+                postes: {
+                    type: 'ObjectProperty',
+                    properties: {
+                        institution: { type: 'FileProperty', classes: ['Institution', 'Lieu'] },
+                        poste: { type: 'Property' }
+                    }
+                },
+                lieu: { type: 'FileProperty', classes: ['Lieu'] }
+            }
+        };
+
+        beforeEach(() => {
+            mockVault.getDynamicClassFactory = () => ({
+                getClassConfig: async (c: string) => c === 'Personne' ? personneConfig : undefined
+            });
+        });
+
+        it('refuse la création quand aucun parent n\'est fourni', async () => {
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne', nom: 'Marie Martin', proprietes: { email: 'a@b.fr' }
+            }));
+            expect(result.error).toBeDefined();
+            expect(result.error).toContain('rattachée à un parent');
+            expect(mockVault.createFile).not.toHaveBeenCalled();
+            // Pas de confirmation demandée pour une création vouée à mal se ranger
+            expect(confirmCalls).toHaveLength(0);
+        });
+
+        it('refuse la création quand le parent référencé n\'existe pas dans le vault', async () => {
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin',
+                proprietes: { postes: [{ institution: '[[Institution Fantôme]]', poste: 'Directrice' }] }
+            }));
+            expect(result.error).toBeDefined();
+            expect(result.error).toContain('n\'existe pas dans le vault');
+            expect(mockVault.createFile).not.toHaveBeenCalled();
+        });
+
+        it('crée quand le parent référencé existe (lien imbriqué validé)', async () => {
+            const result = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin',
+                proprietes: {
+                    postes: [{ institution: '[[Jean Dupont]]', poste: 'Directrice' }]
+                }
+            }));
+            expect(result.ok).toBe(true);
+            expect(mockVault.createFile).toHaveBeenCalled();
+        });
+
+        it('valide aussi les parents de type FileProperty direct (lieu)', async () => {
+            const ok = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin',
+                proprietes: { lieu: '[[Jean Dupont]]' }
+            }));
+            expect(ok.ok).toBe(true);
+
+            const ko = JSON.parse(await agent.executeTool('creer_objet', {
+                classe: 'Personne',
+                nom: 'Marie Martin',
+                proprietes: { lieu: '[[Nulle Part]]' }
+            }));
+            expect(ko.error).toContain('n\'existe pas dans le vault');
+        });
+    });
+
+    describe('chercher_web', () => {
+        it('n\'est pas exposé tant que webSearch n\'est pas fourni', () => {
+            expect(agent.getTools().map((t) => t.name)).not.toContain('chercher_web');
+        });
+
+        it('est exposé et exécuté quand webSearch est fourni', async () => {
+            agent.webSearch = async (q) => JSON.stringify({ resultats: [{ titre: 'TE38', url: 'https://te38.fr' }], requete: q });
+            expect(agent.getTools().map((t) => t.name)).toContain('chercher_web');
+
+            const result = JSON.parse(await agent.executeTool('chercher_web', { requete: 'TE38' }));
+            expect(result.resultats[0].url).toBe('https://te38.fr');
+        });
+
+        it('retourne une erreur propre si la recherche web échoue', async () => {
+            agent.webSearch = async () => { throw new Error('timeout'); };
+            const result = JSON.parse(await agent.executeTool('chercher_web', { requete: 'x' }));
+            expect(result.error).toContain('timeout');
+        });
+    });
+
     describe('maj_propriete', () => {
         it('passe par classe.updatePropertyValue après confirmation', async () => {
             const result = JSON.parse(await agent.executeTool('maj_propriete', {

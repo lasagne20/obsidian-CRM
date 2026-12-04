@@ -1,4 +1,4 @@
-import { ItemView, MarkdownRenderer, Modal, WorkspaceLeaf } from 'obsidian';
+import { ItemView, MarkdownRenderer, Modal, requestUrl, WorkspaceLeaf } from 'obsidian';
 import type { AgentService, OllamaService } from 'src/Services/IA';
 
 export const VIEW_TYPE_AI_CHAT = 'crm-ai-chat-view';
@@ -47,7 +47,11 @@ export class AIChatView extends ItemView {
     private history: any[] = [];
     private messagesEl!: HTMLElement;
     private inputEl!: HTMLTextAreaElement;
+    private sendBtn!: HTMLButtonElement;
+    private webBtn!: HTMLButtonElement;
     private busy = false;
+    private webEnabled = false;
+    private abortController: AbortController | null = null;
 
     constructor(leaf: WorkspaceLeaf, private getServices: () => { agent: AgentService | null; ollama: OllamaService | null }) {
         super(leaf);
@@ -67,6 +71,17 @@ export class AIChatView extends ItemView {
         contentEl.empty();
         contentEl.addClass('crm-ai-chat');
 
+        // -- Barre d'outils : recherche web (option), réinitialisation du chat
+        const header = contentEl.createDiv({ cls: 'crm-ai-chat-header' });
+        this.webBtn = header.createEl('button', { cls: 'crm-ai-chat-header-btn' });
+        this.updateWebBtn();
+        this.webBtn.onclick = () => this.toggleWeb();
+        const resetBtn = header.createEl('button', {
+            text: 'Réinitialiser',
+            cls: 'crm-ai-chat-header-btn crm-ai-chat-reset'
+        });
+        resetBtn.onclick = () => this.resetChat();
+
         // -- Zone messages
         this.messagesEl = contentEl.createDiv({ cls: 'crm-ai-chat-messages' });
 
@@ -76,8 +91,14 @@ export class AIChatView extends ItemView {
         this.inputEl.placeholder = 'Demandez au CRM… (ex: "range les notes non classées")';
         this.inputEl.rows = 3;
 
-        const sendBtn = inputRow.createEl('button', { text: 'Envoyer', cls: 'crm-ai-chat-send mod-cta' });
-        sendBtn.onclick = () => this.handleSend();
+        this.sendBtn = inputRow.createEl('button', { text: 'Envoyer', cls: 'crm-ai-chat-send mod-cta' });
+        this.sendBtn.onclick = () => {
+            if (this.busy) {
+                this.abortController?.abort();
+                return;
+            }
+            this.handleSend();
+        };
 
         this.inputEl.addEventListener('keydown', (evt) => {
             if (evt.key === 'Enter' && !evt.shiftKey) {
@@ -122,12 +143,16 @@ export class AIChatView extends ItemView {
 
         this.busy = true;
         this.inputEl.value = '';
+        this.sendBtn.textContent = 'Arrêter';
+        this.sendBtn.addClass('crm-ai-chat-stop');
         this.addMessage('user', text);
         this.history.push({ role: 'user', content: text });
 
         // Bulle de réponse en streaming
         const bubble = this.addMessage('assistant', '');
         const statusEl = this.addStatus();
+        const abortController = new AbortController();
+        this.abortController = abortController;
 
         try {
             // Confirmation utilisateur pour les écritures (mode 'confirm')
@@ -148,10 +173,14 @@ export class AIChatView extends ItemView {
                 'STRATÉGIE D\'INVESTIGATION : décompose la question en plusieurs recherches. Pour un rôle ou un poste (ex: "qui est le président de TE38 ?"), cherche à la fois le nom de l\'institution ET les fiches des personnes liées : les postes sont stockés dans les fiches Personne (postes[].poste), pas dans la fiche de l\'institution. ' +
                 'Si un résultat mentionne d\'autres fiches (noms de personnes, institutions, liens [[...]]), fais d\'autres recherches sur ces noms pour en extraire les détails AVANT de conclure. ' +
                 'Si après plusieurs recherches les résultats ne contiennent pas la réponse, dis clairement que l\'information n\'est pas dans le vault — sans JAMAIS renvoyer vers un site web externe ou suggérer de contacter quelqu\'un. ' +
+                'CRÉATION D\'OBJETS : consulte schema_classe d\'abord ; l\'outil creer_objet exige que le parent (lieu, institution) existe dans le vault et soit fourni dans proprietes, sinon la création est refusée — vérifie les parents avec chercher et crée-les d\'abord si besoin. ' +
+                'S\'il manque une information (nom, localisation, type d\'établissement), DEMANDE-la à l\'utilisateur plutôt que de l\'inventer ou de créer une fiche incomplète. ' +
+                (this.webEnabled
+                    ? 'La recherche web est ACTIVÉE : tu peux utiliser chercher_web pour compléter des informations manquantes (adresse, site web, type d\'établissement...), puis repropose la création avec les infos trouvées. '
+                    : '') +
                 'Intègre les noms des objets du vault naturellement dans ta phrase (nom de fichier exact, sans extension ni chemin) : ils deviennent automatiquement cliquables. Ne mentionne JAMAIS de chemin de fichier, de nom de fichier .md ou de "fiche accessible ici" dans tes réponses — juste le nom. ' +
                 'Toute création ou modification DOIT passer par les tools fournis (creer_objet, maj_propriete, ranger) : ' +
                 'ne demande jamais à l\'utilisateur d\'éditer les fichiers à la main. ' +
-                'Avant de créer un objet, consulte schema_classe pour des propriétés valides. ' +
                 'Réponds en français, de façon concise.';
 
             const messages = [
@@ -162,7 +191,7 @@ export class AIChatView extends ItemView {
             const finalText = await agent.runAgentLoop(ollama, messages, (token: string) => {
                 bubble.textContent += token;
                 this.scrollToBottom();
-            });
+            }, abortController.signal);
 
             // runAgentLoop pousse la réponse finale dans messages ; on
             // synchronise l'historique de la vue (sans le prompt système)
@@ -179,11 +208,87 @@ export class AIChatView extends ItemView {
             // Remplace le streaming brut par le rendu markdown + liens
             await this.renderAssistantRich(bubble, finalText || bubble.textContent || '', referenced);
         } catch (error: any) {
-            bubble.textContent = `Erreur : ${error.message}`;
+            if (abortController.signal.aborted) {
+                bubble.textContent = 'Interruption.';
+                // Conserver la question dans l'historique, pas la réponse vide
+            } else {
+                bubble.textContent = `Erreur : ${error.message}`;
+            }
         } finally {
             statusEl.remove();
             this.busy = false;
+            this.abortController = null;
+            this.sendBtn.textContent = 'Envoyer';
+            this.sendBtn.removeClass('crm-ai-chat-stop');
             this.scrollToBottom();
+        }
+    }
+
+    /** Recherche web : toggle on/off, injecte l'implémentation dans l'agent */
+    private toggleWeb(): void {
+        this.webEnabled = !this.webEnabled;
+        const { agent } = this.getServices();
+        if (agent) {
+            agent.webSearch = this.webEnabled ? (q) => this.duckDuckGoSearch(q) : undefined;
+        }
+        this.updateWebBtn();
+    }
+
+    private updateWebBtn(): void {
+        this.webBtn.textContent = this.webEnabled ? 'Web : ON' : 'Web : off';
+        this.webBtn.toggleClass('crm-ai-chat-web-on', this.webEnabled);
+    }
+
+    /** Vide l'historique de la conversation (persistant inclus) */
+    private resetChat(): void {
+        if (this.busy) {
+            this.abortController?.abort();
+        }
+        this.history = [];
+        AIChatView.persistentHistory = [];
+        this.messagesEl.empty();
+        this.addMessage('assistant', 'Bonjour ! Je suis l\'assistant CRM. Je peux chercher dans le vault, créer des objets, mettre à jour des propriétés ou reclasser des fichiers — chaque modification vous sera proposée pour validation.');
+    }
+
+    /**
+     * Recherche web via DuckDuckGo (HTML, sans clé API). requestUrl d'Obsidian
+     * contourne les restrictions CORS de l'renderer.
+     */
+    private async duckDuckGoSearch(requete: string): Promise<string> {
+        if (!requete) {
+            return JSON.stringify({ error: 'requete manquante' });
+        }
+        try {
+            const res = await requestUrl({
+                url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(requete)}`,
+                method: 'GET'
+            });
+            const html = res.text;
+            const results: any[] = [];
+            const linkRe = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g;
+            let m: RegExpExecArray | null;
+            while ((m = linkRe.exec(html)) !== null && results.length < 5) {
+                let href = m[1];
+                const uddg = href.match(/[?&]uddg=([^&]+)/);
+                if (uddg) { href = decodeURIComponent(uddg[1]); }
+                if (!href.startsWith('http')) continue;
+                const title = m[2]
+                    .replace(/<[^>]*>/g, '')
+                    .replace(/&amp;/g, '&')
+                    .replace(/&#x27;/g, "'")
+                    .replace(/&quot;/g, '"')
+                    .replace(/&#39;/g, "'")
+                    .trim();
+                results.push({ titre: title, url: href });
+            }
+            if (!results.length) {
+                return JSON.stringify({ resultats: [], total: 0, suggestion: 'Aucun résultat web. Reformule la requête.' });
+            }
+            console.log(`[AgentCRM] chercher_web "${requete}" : ${results.length} résultat(s)`);
+            return JSON.stringify({ resultats: results, total: results.length });
+        } catch (e: any) {
+            console.warn('[AgentCRM] chercher_web a échoué :', e?.message);
+            return JSON.stringify({ error: `Recherche web indisponible : ${e?.message}` });
         }
     }
 
