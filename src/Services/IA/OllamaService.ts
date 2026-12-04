@@ -154,6 +154,10 @@ export class OllamaService {
         }
 
         const stream = !!options?.onToken;
+        console.log(
+            `[AgentCRM] chat → modèle=${this.options.model}, ${messages.length} message(s) [${messages.map((m: any) => m.role).join(', ')}], ` +
+            `${options?.tools?.length ?? 0} tool(s), ${stream ? 'streaming' : 'non-streaming'}`
+        );
         const requestBody: any = {
             model: this.options.model,
             messages,
@@ -175,6 +179,7 @@ export class OllamaService {
 
         if (!response.ok) {
             const errorText = await response.text();
+            console.error(`[AgentCRM] chat ← HTTP ${response.status} :`, errorText);
             throw new Error(`HTTP ${response.status}: ${errorText}`);
         }
 
@@ -209,6 +214,12 @@ export class OllamaService {
                 }
 
                 if (chunk.done) continue;
+                // Erreur renvoyée par Ollama en cours de streaming : sans ce
+                // contrôle, elle serait avalée et la réponse paraîtrait vide
+                if (chunk.error) {
+                    console.error('[AgentCRM] erreur Ollama en streaming :', chunk.error);
+                    throw new Error(chunk.error);
+                }
                 const msg = chunk.message;
                 if (!msg) continue;
 
@@ -242,6 +253,13 @@ export class OllamaService {
         }
 
         finalMessage.tool_calls = toolCallBuffers.length ? toolCallBuffers : undefined;
+        console.log(
+            `[AgentCRM] chat ← ${finalMessage.content.length} car. de contenu, ` +
+            `${toolCallBuffers.length} tool_call(s)` +
+            (toolCallBuffers.length
+                ? ` [${toolCallBuffers.map((tc: any) => `${tc.function.name}(${tc.function.arguments})`).join(' | ')}]`
+                : '')
+        );
         return finalMessage;
     }
 

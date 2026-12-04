@@ -35,6 +35,7 @@ function parseToolArgs(raw: any): any {
         return (parsed && typeof parsed === 'object') ? parsed : {};
     } catch {
         // Arguments tronqués/malformés : objet vide plutôt que 400 au tour suivant
+        console.warn('[AgentCRM] arguments de tool_call illisibles (JSON invalide), remplacés par {} :', raw);
         return {};
     }
 }
@@ -262,10 +263,14 @@ export class AgentService {
             return words.length > 0 && words.every((w) => haystack.includes(w));
         };
         const results: any[] = [];
+        let scanned = 0;
+        let metaErrors = 0;
         try {
             const files = await this.vault.listFiles();
+            console.log(`[AgentCRM] chercher "${requete}" (phrase="${phrase}", mots=[${words.join(' ')}]${classe ? `, classe=${classe}` : ''}) sur ${files.length} fichier(s)`);
             for (const file of files) {
                 if (!file.path.endsWith('.md')) continue;
+                scanned++;
 
                 const nameMatch = matches(AgentService.normalizeSearch(file.path));
 
@@ -273,7 +278,13 @@ export class AgentService {
                 let metadata: any = {};
                 try {
                     metadata = await (this.vault as any).app?.getMetadata?.(file) || {};
-                } catch { /* pas de métadonnées */ }
+                } catch (e) {
+                    metaErrors++;
+                    if (metaErrors === 1) {
+                        console.warn('[AgentCRM] getMetadata a échoué pour', file.path, e);
+                    }
+                    /* pas de métadonnées */
+                }
 
                 const classeValue = metadata['classe'] || metadata['Classe'];
                 if (classe && String(classeValue || '').toLowerCase() !== String(classe).toLowerCase()) {
@@ -292,6 +303,7 @@ export class AgentService {
                 }
 
                 if (nameMatch || metaMatch) {
+                    console.log(`[AgentCRM]   correspondance ${nameMatch ? '(nom)' : '(métadonnées)'} : ${file.path}`);
                     results.push({
                         chemin: file.path,
                         classe: classeValue,
@@ -314,6 +326,7 @@ export class AgentService {
                     suggestion: 'Aucun résultat. Réessaie avec des mots-clés plus courts et distincts (ex: un nom de famille, une ville), ou plusieurs recherches séparées.'
                 });
             }
+            console.log(`[AgentCRM] chercher : ${scanned} fichier(s) analysé(s)${metaErrors ? `, ${metaErrors} erreur(s) de métadonnées` : ''}, ${results.length} résultat(s)`);
             return JSON.stringify({ resultats: results, total: results.length });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
@@ -467,6 +480,7 @@ export class AgentService {
 
             if (response.tool_calls?.length) {
                 toolsUsed = true;
+                console.log(`[AgentCRM] itération ${i + 1} : ${response.tool_calls.length} tool_call(s) demandé(s)`);
                 // Arguments en OBJET dans l'historique : Ollama rejette en
                 // HTTP 400 les tool_calls dont arguments est une chaîne JSON
                 messages.push({
@@ -477,12 +491,19 @@ export class AgentService {
                 for (const toolCall of response.tool_calls) {
                     // Ollama renvoie arguments en objet (non-streaming) ou en
                     // chaîne JSON (fragmenté en streaming) : gérer les deux
-                    const args: any = parseToolArgs(toolCall.function?.arguments);
+                    const rawArgs = toolCall.function?.arguments;
+                    const args: any = parseToolArgs(rawArgs);
+                    console.log(
+                        `[AgentCRM] tool ${toolCall.function.name} | args bruts (${typeof rawArgs}) :`,
+                        rawArgs, '| parsés :', JSON.stringify(args)
+                    );
                     const result = await this.executeTool(toolCall.function.name, args);
+                    console.log(`[AgentCRM] résultat ${toolCall.function.name} (${result.length} car.) :`, result.slice(0, 300));
                     messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
                 }
                 continue;
             }
+            console.log(`[AgentCRM] itération ${i + 1} : réponse finale (${response.content?.length ?? 0} car.)`);
 
             // Réponse finale sans AUCUN tool utilisé : rappeler au modèle de
             // chercher dans le vault avant de répondre (une seule fois)
