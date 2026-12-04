@@ -88,6 +88,37 @@ describe('AgentService', () => {
             const result = JSON.parse(await agent.executeTool('chercher', { requete: 'compte', classe: 'Personne' }));
             expect(result.resultats).toHaveLength(0);
         });
+
+        it('insensible aux tirets et aux accents : "saint pierre de mesage" trouve "Saint-Pierre-de-Mésage"', async () => {
+            mockVault.listFiles = jest.fn().mockResolvedValue([
+                { path: '3820 - Saint-Pierre-de-Mésage/Pers/Christian Masnada.md', name: 'Christian Masnada.md' },
+                { path: 'Notes/autre.md', name: 'autre.md' }
+            ]);
+            mockVault.app.getMetadata = jest.fn().mockResolvedValue({ classe: 'Personne' });
+            // Espaces au lieu des tirets, accents omis : formulation naturelle du modèle
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'saint pierre de mesage' }));
+            expect(result.resultats).toHaveLength(1);
+            expect(result.resultats[0].chemin).toBe('3820 - Saint-Pierre-de-Mésage/Pers/Christian Masnada.md');
+        });
+
+        it('requête en phrase : match par mots significatifs (stopwords ignorés)', async () => {
+            mockVault.listFiles = jest.fn().mockResolvedValue([
+                { path: '3820 - Saint-Pierre-de-Mésage/Pers/Christian Masnada.md', name: 'Christian Masnada.md' }
+            ]);
+            mockVault.app.getMetadata = jest.fn().mockResolvedValue({
+                classe: 'Personne',
+                postes: [{ institution: '[[3820 - Saint-Pierre-de-Mésage]]', poste: 'Maire' }]
+            });
+            // Le modèle passe la question entière comme requête
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'qui est le maire de saint pierre de mésage' }));
+            expect(result.resultats).toHaveLength(1);
+        });
+
+        it('suggère de reformuler quand il n\'y a aucun résultat', async () => {
+            const result = JSON.parse(await agent.executeTool('chercher', { requete: 'zzzzzz' }));
+            expect(result.resultats).toHaveLength(0);
+            expect(result.suggestion).toBeDefined();
+        });
     });
 
     describe('creer_objet', () => {

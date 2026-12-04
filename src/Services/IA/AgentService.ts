@@ -249,14 +249,25 @@ export class AgentService {
             return JSON.stringify({ error: 'requete manquante' });
         }
         const limit = Math.min(limite || 20, 50);
-        const needle = requete.toLowerCase();
+        // Recherche robuste : le modèle formule ses requêtes en mots-clés
+        // naturels ("saint pierre de mésage" avec espaces) alors que le vault
+        // écrit "Saint-Pierre-de-Mésage" avec tirets et accents. Un simple
+        // includes() échoue : normaliser casse, accents et séparateurs, puis
+        // matcher la phrase OU tous les mots significatifs (AND).
+        const phrase = AgentService.normalizeSearch(requete);
+        const words = phrase.split(' ').filter((w) => w.length >= 2 && !AgentService.SEARCH_STOPWORDS.has(w));
+        const matches = (haystack: string): boolean => {
+            if (!haystack) return false;
+            if (phrase && haystack.includes(phrase)) return true;
+            return words.length > 0 && words.every((w) => haystack.includes(w));
+        };
         const results: any[] = [];
         try {
             const files = await this.vault.listFiles();
             for (const file of files) {
                 if (!file.path.endsWith('.md')) continue;
 
-                const nameMatch = file.path.toLowerCase().includes(needle);
+                const nameMatch = matches(AgentService.normalizeSearch(file.path));
 
                 // Métadonnées via l'adapter (cache Obsidian)
                 let metadata: any = {};
@@ -274,7 +285,7 @@ export class AgentService {
                     // Les valeurs imbriquées (ex: postes[].poste = "Maire")
                     // sont sérialisées pour être cherchées aussi
                     const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-                    if (serialized && serialized.toLowerCase().includes(needle)) {
+                    if (serialized && matches(AgentService.normalizeSearch(serialized))) {
                         metaMatch = true;
                         break;
                     }
@@ -294,11 +305,43 @@ export class AgentService {
                     if (results.length >= limit) break;
                 }
             }
+            if (results.length === 0) {
+                // Guider le modèle : une requête trop longue/phrase complète
+                // peut ne rien donner ; l'inviter à réessayer par mots-clés
+                return JSON.stringify({
+                    resultats: [],
+                    total: 0,
+                    suggestion: 'Aucun résultat. Réessaie avec des mots-clés plus courts et distincts (ex: un nom de famille, une ville), ou plusieurs recherches séparées.'
+                });
+            }
             return JSON.stringify({ resultats: results, total: results.length });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
         }
     }
+
+    /**
+     * Normalise une chaîne pour la recherche : minuscules, sans accents,
+     * séparateurs (- _ . etc.) remplacés par des espaces, espaces uniques.
+     * "Saint-Pierre-de-Mésage" et "saint pierre de mesage" deviennent
+     * identiques.
+     */
+    static normalizeSearch(s: string): string {
+        return (s || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[-_.,;:'"()\[\]]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    /** Mots vides ignorés dans le matching par mots (requêtes en phrase) */
+    static readonly SEARCH_STOPWORDS: Set<string> = new Set([
+        'de', 'la', 'le', 'les', 'du', 'des', 'et', 'a', 'au', 'aux', 'en',
+        'un', 'une', 'qui', 'que', 'quoi', 'est', 'sont', 'dans', 'pour',
+        'sur', 'avec', 'ou', 'the', 'of', 'is'
+    ]);
 
     private async toolCreerObjet(classe: string, nom: string, proprietes: any): Promise<string> {
         if (!this.classNames.includes(classe)) {
