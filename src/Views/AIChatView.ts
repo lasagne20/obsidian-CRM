@@ -237,9 +237,8 @@ export class AIChatView extends ItemView {
                 const href = anchor.getAttribute('data-href') || anchor.getAttribute('href');
                 if (href) {
                     evt.preventDefault();
-                    // openLinkText existe à l'exécution mais n'est pas dans
-                    // les typings publics d'Obsidian
-                    (this.app as any).openLinkText(href, '', false);
+                    // openLinkText vit sur workspace (pas sur app)
+                    this.app.workspace.openLinkText(href, '', false);
                 }
             } else {
                 const href = anchor.getAttribute('href') || '';
