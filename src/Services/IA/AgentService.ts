@@ -207,7 +207,16 @@ export class AgentService {
                 return await this.toolRanger(args.chemin);
 
             default:
-                return JSON.stringify({ error: `Tool inconnu: ${name}` });
+                // Tool inconnu ou nom vide (function calling dégradé) : lister
+                // les tools et leurs arguments attendus pour que le modèle
+                // puisse se corriger au tour suivant au lieu de s'entêter
+                return JSON.stringify({
+                    error: `Tool inconnu ou nom manquant: "${name}". Tools disponibles : ` +
+                        this.getTools()
+                            .map((t) => `${t.name}(${(t.parameters.required || Object.keys(t.parameters.properties)).join(', ')})`)
+                            .join(' ; ') +
+                        '. Utilise exactement ces noms et arguments.'
+                });
         }
     }
 

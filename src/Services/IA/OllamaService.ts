@@ -167,7 +167,16 @@ export class OllamaService {
             },
         };
         if (options?.tools?.length) {
-            requestBody.tools = options.tools;
+            // Le format plat {name, description, parameters} casse le function
+            // calling de qwen3 sur cette version d'Ollama : le modèle émet des
+            // tool_calls sans nom avec des arguments hors schéma (vérifié
+            // empiriquement : plat → name:"" ; wrappé OpenAI → name correct
+            // et arguments conformes). On envoie toujours le format wrappé.
+            requestBody.tools = options.tools.map((t: any) =>
+                t?.type === 'function' && t.function
+                    ? t
+                    : { type: 'function', function: t }
+            );
         }
 
         const response = await fetch(`${this.options.url}/api/chat`, {

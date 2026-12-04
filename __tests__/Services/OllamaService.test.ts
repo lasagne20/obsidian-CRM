@@ -247,4 +247,46 @@ describe('OllamaService', () => {
             await expect(ollamaService.generateJSON('Test')).rejects.toThrow();
         });
     });
+
+    describe('chat', () => {
+        it('envoie les tools au format wrappé (le format plat casse le function calling)', async () => {
+            // isAvailable → fetch /api/tags ; chat → fetch /api/chat
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ models: [mockModel] }) })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ message: { role: 'assistant', content: 'ok' } })
+                });
+
+            // Format plat fourni par AgentService.getTools()
+            const flatTools = [
+                { name: 'chercher', description: 'Recherche', parameters: { type: 'object', properties: { requete: { type: 'string' } }, required: ['requete'] } }
+            ];
+            await ollamaService.chat([{ role: 'user', content: 'test' }], { tools: flatTools });
+
+            const chatCall = (global.fetch as jest.Mock).mock.calls.find(c => String(c[0]).includes('/api/chat'));
+            const body = JSON.parse(chatCall[1].body);
+            expect(body.tools).toHaveLength(1);
+            expect(body.tools[0]).toEqual({
+                type: 'function',
+                function: flatTools[0]
+            });
+        });
+
+        it('conserve les tools déjà wrappés', async () => {
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ models: [mockModel] }) })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ message: { role: 'assistant', content: 'ok' } })
+                });
+
+            const wrapped = { type: 'function', function: { name: 'chercher', description: 'R', parameters: { type: 'object', properties: {} } } };
+            await ollamaService.chat([{ role: 'user', content: 'test' }], { tools: [wrapped as any] });
+
+            const chatCall = (global.fetch as jest.Mock).mock.calls.find(c => String(c[0]).includes('/api/chat'));
+            const body = JSON.parse(chatCall[1].body);
+            expect(body.tools[0]).toEqual(wrapped);
+        });
+    });
 });
