@@ -94,6 +94,14 @@ export class AgentService {
      *  (l'agent refait un passage après un rappel "cherche d'abord") */
     public onRestart?: () => void;
 
+    /**
+     * Chemins des fichiers CRM touchés pendant le dernier runAgentLoop
+     * (résultats de chercher, cibles de maj_propriete/ranger/creer_objet).
+     * L'hôte (AIChatView) s'en sert pour transformer les noms cités dans la
+     * réponse finale en liens cliquables vers les fichiers.
+     */
+    public lastReferencedPaths: string[] = [];
+
     constructor(vault: Vault, classNames: string[]) {
         this.vault = vault;
         this.classNames = classNames;
@@ -313,6 +321,7 @@ export class AgentService {
 
                 if (nameMatch || metaMatch) {
                     console.log(`[AgentCRM]   correspondance ${nameMatch ? '(nom)' : '(métadonnées)'} : ${file.path}`);
+                    this.lastReferencedPaths.push(file.path);
                     results.push({
                         chemin: file.path,
                         classe: classeValue,
@@ -385,6 +394,7 @@ export class AgentService {
             }
             const created = await (this.vault as any).createFile(constructor, nom, { properties: proprietes });
             const path = created?.getPath ? created.getPath() : created?.path;
+            if (path) { this.lastReferencedPaths.push(path); }
             return JSON.stringify({ ok: true, chemin: path });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
@@ -412,6 +422,7 @@ export class AgentService {
             }
             await classe.updatePropertyValue(propriete, valeur);
             const newPath = classe.getPath();
+            this.lastReferencedPaths.push(newPath || chemin);
             return JSON.stringify({
                 ok: true,
                 chemin: newPath || chemin,
@@ -437,6 +448,7 @@ export class AgentService {
             }
             await classe.update();
             const newPath = classe.getPath();
+            this.lastReferencedPaths.push(newPath || chemin);
             return JSON.stringify({ ok: true, chemin: newPath || chemin });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
@@ -477,6 +489,7 @@ export class AgentService {
         onToken?: (t: string) => void
     ): Promise<string> {
         const MAX_ITERATIONS = 8;
+        this.lastReferencedPaths = [];
         let toolsUsed = false;
         let reminded = false;
         // Historique hérité (sessions précédentes) : arguments chaîne → objet

@@ -3294,6 +3294,28 @@ svg.leaflet-image-layer.leaflet-interactive path {
     line-height: 1.4;
 }
 
+/* Réponses assistant rendues en markdown : pas de pre-wrap (sinon les
+   paragraphes/listes s'affichent écrasés), marges compactes */
+.crm-ai-chat-msg.crm-ai-chat-assistant.markdown-rendered {
+    white-space: normal;
+}
+
+.crm-ai-chat-msg.markdown-rendered p {
+    margin: 0 0 0.4em 0;
+}
+
+.crm-ai-chat-msg.markdown-rendered p:last-child,
+.crm-ai-chat-msg.markdown-rendered ul:last-child,
+.crm-ai-chat-msg.markdown-rendered ol:last-child {
+    margin-bottom: 0;
+}
+
+.crm-ai-chat-msg.markdown-rendered ul,
+.crm-ai-chat-msg.markdown-rendered ol {
+    margin: 0.2em 0 0.4em 0;
+    padding-left: 1.4em;
+}
+
 .crm-ai-chat-user {
     align-self: flex-end;
     background-color: var(--interactive-accent);

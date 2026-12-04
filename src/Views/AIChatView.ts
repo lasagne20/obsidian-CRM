@@ -1,4 +1,4 @@
-import { ItemView, Modal, WorkspaceLeaf } from 'obsidian';
+import { ItemView, MarkdownRenderer, Modal, WorkspaceLeaf } from 'obsidian';
 import type { AgentService, OllamaService } from 'src/Services/IA';
 
 export const VIEW_TYPE_AI_CHAT = 'crm-ai-chat-view';
@@ -92,8 +92,13 @@ export class AIChatView extends ItemView {
             this.addMessage('assistant', 'Bonjour ! Je suis l\'assistant CRM. Je peux chercher dans le vault, créer des objets, mettre à jour des propriétés ou reclasser des fichiers — chaque modification vous sera proposée pour validation.');
         } else {
             for (const msg of this.history) {
-                if (msg.role === 'user' || msg.role === 'assistant') {
-                    this.addMessage(msg.role, msg.content);
+                if (msg.role === 'user') {
+                    this.addMessage('user', msg.content);
+                } else if (msg.role === 'assistant') {
+                    // Rendu markdown + liens cliquables (chemins persistés
+                    // avec la réponse au moment de l'envoi)
+                    const bubble = this.addMessage('assistant', '');
+                    await this.renderAssistantRich(bubble, msg.content, msg.referenced);
                 }
             }
         }
@@ -142,6 +147,7 @@ export class AIChatView extends ItemView {
                 'tu DOIS appeler l\'outil chercher AVANT de répondre — ne réponds JAMAIS de tête et ne prétends jamais ne pas avoir accès aux données. ' +
                 'Décompose la question en mots-clés pertinents (nom, ville, fonction) et cherche avec eux. ' +
                 'Si les résultats ne contiennent pas la réponse, dis clairement que l\'information n\'est pas dans le vault. ' +
+                'Quand tu cites un objet du vault (personne, lieu, institution, note), utilise son nom de fichier EXACT tel que trouvé par les tools : il sera rendu cliquable. ' +
                 'Toute création ou modification DOIT passer par les tools fournis (creer_objet, maj_propriete, ranger) : ' +
                 'ne demande jamais à l\'utilisateur d\'éditer les fichiers à la main. ' +
                 'Avant de créer un objet, consulte schema_classe pour des propriétés valides. ' +
@@ -152,7 +158,7 @@ export class AIChatView extends ItemView {
                 ...this.history
             ];
 
-            await agent.runAgentLoop(ollama, messages, (token: string) => {
+            const finalText = await agent.runAgentLoop(ollama, messages, (token: string) => {
                 bubble.textContent += token;
                 this.scrollToBottom();
             });
@@ -160,7 +166,17 @@ export class AIChatView extends ItemView {
             // runAgentLoop pousse la réponse finale dans messages ; on
             // synchronise l'historique de la vue (sans le prompt système)
             this.history = messages.slice(1);
+            // Chemins CRM touchés pendant la boucle : wikilinks cliquables
+            // dans la réponse, persistés avec le message pour la restauration
+            const referenced = [...agent.lastReferencedPaths];
+            const lastMsg = this.history[this.history.length - 1];
+            if (lastMsg && lastMsg.role === 'assistant') {
+                lastMsg.referenced = referenced;
+            }
             AIChatView.persistentHistory = this.history;
+
+            // Remplace le streaming brut par le rendu markdown + liens
+            await this.renderAssistantRich(bubble, finalText || bubble.textContent || '', referenced);
         } catch (error: any) {
             bubble.textContent = `Erreur : ${error.message}`;
         } finally {
@@ -175,6 +191,32 @@ export class AIChatView extends ItemView {
         msg.textContent = content;
         this.scrollToBottom();
         return msg;
+    }
+
+    /**
+     * Rendu enrichi d'une réponse de l'assistant : markdown (gras, listes,
+     * liens) via MarkdownRenderer, avec les noms de fichiers CRM référencés
+     * convertis en wikilinks [[chemin|nom]] — cliquables, ils ouvrent la
+     * fiche dans Obsidian.
+     */
+    private async renderAssistantRich(el: HTMLElement, text: string, paths?: string[]): Promise<void> {
+        let md = text || '';
+        if (paths?.length) {
+            for (const p of paths) {
+                const base = (p.split('/').pop() || '').replace(/\.md$/, '');
+                // Déjà wrappé en wikilink (le modèle en émet parfois) : passer
+                if (!base || md.includes(`[[${p}`)) continue;
+                md = md.split(base).join(`[[${p}|${base}]]`);
+            }
+        }
+        el.empty();
+        el.addClass('markdown-rendered');
+        try {
+            await MarkdownRenderer.render(this.app, md, el, '', this);
+        } catch (e) {
+            console.warn('[AgentCRM] rendu markdown impossible, affichage brut :', e);
+            el.textContent = text;
+        }
     }
 
     private addStatus(): HTMLElement {

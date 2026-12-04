@@ -224,6 +224,31 @@ describe('AgentService', () => {
             expect(JSON.parse(messages[2].content).classes).toEqual(['Personne', 'Note', 'Institution']);
         });
 
+        it('collecte les chemins référencés pendant la boucle (liens cliquables)', async () => {
+            const messages: any[] = [{ role: 'user', content: 'Qui est le maire ?' }];
+            let callCount = 0;
+            const mockOllama = {
+                chat: jest.fn().mockImplementation(async () => {
+                    callCount++;
+                    if (callCount === 1) {
+                        return {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [{
+                                function: { name: 'chercher', arguments: { requete: 'dupont', classe: 'Personne' } }
+                            }]
+                        };
+                    }
+                    return { role: 'assistant', content: 'Le maire est Jean Dupont.' };
+                })
+            };
+
+            await agent.runAgentLoop(mockOllama, messages);
+
+            // Les résultats de chercher sont exposés pour la linkification
+            expect(agent.lastReferencedPaths).toContain('Pers/Jean Dupont.md');
+        });
+
         it('s\'arrête après la limite d\'itérations', async () => {
             const messages: any[] = [{ role: 'user', content: 'x' }];
             const mockOllama = {
