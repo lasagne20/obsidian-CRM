@@ -422,9 +422,27 @@ export default class CRM extends Plugin {
       return;
     }
 
+    this.renderDashboardIntoBlock(block, source);
+  }
+
+  /**
+   * Rend un bloc crm-display avec un indicateur de chargement : le rendu
+   * peut être long (gros tableaux, relatedClass) ; il cède le thread à
+   * intervalles réguliers (lib), l'indicateur disparait une fois terminé.
+   */
+  private renderDashboardIntoBlock(block: HTMLElement, source: string): void {
+    const loading = document.createElement('div');
+    loading.className = 'crm-dashboard-loading';
+    loading.textContent = 'Chargement du bloc crm-display...';
+    block.appendChild(loading);
+
     new DashboardRenderer(this.vault)
       .render(block, source)
-      .catch((error: any) => console.error('crm-display : erreur de rendu', error));
+      .then(() => loading.remove())
+      .catch((error: any) => {
+        loading.remove();
+        console.error('crm-display : erreur de rendu', error);
+      });
   }
 
   /**
@@ -442,9 +460,7 @@ export default class CRM extends Plugin {
       this.dashboardBlocks = live;
       for (const block of live) {
         block.el.innerHTML = '';
-        new DashboardRenderer(this.vault)
-          .render(block.el, block.source)
-          .catch((error: any) => console.error('crm-display : erreur de refresh', error));
+        this.renderDashboardIntoBlock(block.el, block.source);
       }
     }, 1500);
   }
