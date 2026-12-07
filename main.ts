@@ -392,9 +392,23 @@ export default class CRM extends Plugin {
             const classe = await this.vault.getFromFile(iFile);
             
             if (classe) {
+              const pathBefore = file.path;
               await classe.update();
-              this.obsidianApp.sendNotice("Objet rafraîchi avec succès");
-              
+              // Notice honnête : "succès" même quand le fichier mal placé
+              // n'a bougé nulle part rendait les refresh silencieux
+              // incompréhensibles (destination existante, parent manquant...)
+              const pathAfter = (classe as any).getPath?.() || file.path;
+              if (pathAfter !== pathBefore) {
+                this.obsidianApp.sendNotice(`Objet rafraîchi et rangé : ${pathAfter}`);
+              } else if (await (classe as any).hasUnresolvedParent?.()) {
+                this.obsidianApp.sendNotice(
+                  "Objet rafraîchi mais non rangé : aucun parent résolu " +
+                  "(la propriété parent n'est pas remplie ou ne pointe vers aucun fichier existant)"
+                );
+              } else {
+                this.obsidianApp.sendNotice("Objet rafraîchi avec succès");
+              }
+
               // Log display if available
               const display = await classe.getDisplay();
               if (display) {
