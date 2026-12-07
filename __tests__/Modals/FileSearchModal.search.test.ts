@@ -414,4 +414,62 @@ describe('FileSearchModal - Advanced Search Tests', () => {
             expect((fileResults[0].item as TFile).basename).toBe('Jean Dupont');
         });
     });
+
+    describe('Data items search (codes postaux et départements geo.json)', () => {
+        // Entrées geo.json réelles : le nom porte le préfixe code, le title
+        // est le nom "propre" sans code, les codes sont dans des champs dédiés
+        const geoDataItems = [
+            { nom: '01260 - Champagne-en-Valromey', type: 'Commune', title: 'Champagne-en-Valromey', code_postal: '01260', code_insee: '01076', _className: 'Commune' },
+            { nom: '01280 - Prévessin-Moëns', type: 'Commune', title: 'Prévessin-Moëns', code_postal: '01280', code_insee: '01313', _className: 'Commune' },
+            { nom: '01 - Ain', type: 'Departement', title: 'Ain', code: '01', _className: 'Lieu' }
+        ];
+
+        function createModalWithGeoData(): FileSearchModal {
+            mockApp.vault.getMarkdownFiles.mockReturnValue([]);
+            return new FileSearchModal(mockApp, mockVault, mockOnChoose, ['Lieu', 'Commune'], {
+                dataItems: geoDataItems
+            });
+        }
+
+        it('should find a new commune by partial postal code ("0126")', () => {
+            const modal = createModalWithGeoData();
+            const suggestions = modal.getSuggestions('0126');
+
+            const createResults = suggestions
+                .filter(s => typeof s.item === 'string')
+                .map(s => s.item as string);
+            expect(createResults).toContain('Create: 01260 - Champagne-en-Valromey');
+        });
+
+        it('should find a new commune by full postal code ("01280")', () => {
+            const modal = createModalWithGeoData();
+            const suggestions = modal.getSuggestions('01280');
+
+            const createResults = suggestions
+                .filter(s => typeof s.item === 'string')
+                .map(s => s.item as string);
+            expect(createResults).toContain('Create: 01280 - Prévessin-Moëns');
+            expect(createResults).not.toContain('Create: 01260 - Champagne-en-Valromey');
+        });
+
+        it('should still find a new commune by its name ("champagne")', () => {
+            const modal = createModalWithGeoData();
+            const suggestions = modal.getSuggestions('champagne');
+
+            const createResults = suggestions
+                .filter(s => typeof s.item === 'string')
+                .map(s => s.item as string);
+            expect(createResults).toContain('Create: 01260 - Champagne-en-Valromey');
+        });
+
+        it('should find a new departement by its code ("01")', () => {
+            const modal = createModalWithGeoData();
+            const suggestions = modal.getSuggestions('01');
+
+            const createResults = suggestions
+                .filter(s => typeof s.item === 'string')
+                .map(s => s.item as string);
+            expect(createResults).toContain('Create: 01 - Ain');
+        });
+    });
 });

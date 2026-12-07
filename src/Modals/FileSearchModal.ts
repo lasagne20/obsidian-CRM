@@ -753,11 +753,32 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                 if (dataItem) {
                     const className = dataItem._className || '';
                     const title = dataItem.title || itemName;
+                    // Texte matché par le fuzzy : le title seul perd le
+                    // préfixe code du nom ("Champagne-en-Valromey" pour
+                    // "01260 - Champagne-en-Valromey") et rend la recherche
+                    // par code postal / code département impossible pour les
+                    // items data. On ajoute le nom complet et les champs code
+                    // au texte de recherche ; le rendu (renderSuggestion)
+                    // continue d'afficher uniquement le title.
+                    const searchExtras: string[] = [];
+                    if (itemName !== title) {
+                        searchExtras.push(itemName);
+                    }
+                    for (const codeField of ['code_postal', 'codePostal', 'code_insee', 'code']) {
+                        const codeValue = dataItem[codeField];
+                        if (codeValue !== undefined && codeValue !== null && String(codeValue) !== '') {
+                            const codeStr = String(codeValue);
+                            if (!searchExtras.includes(codeStr)) {
+                                searchExtras.push(codeStr);
+                            }
+                        }
+                    }
+                    const searchText = searchExtras.length > 0 ? ` ${searchExtras.join(' ')}` : '';
                     // Show class name if multiple classes or if class is specified
                     if (this.classes.length > 1 && className) {
-                        text = `${className} • Create: ${title}`;
+                        text = `${className} • Create: ${title}${searchText}`;
                     } else {
-                        text = `Create: ${title}`;
+                        text = `Create: ${title}${searchText}`;
                     }
                 } else {
                     text = item;
