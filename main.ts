@@ -297,6 +297,12 @@ export default class CRM extends Plugin {
     // Initial replacement
     await this.replaceMetadataContainer();
 
+    // Rendu des blocs crm-display affichés pendant le chargement : les
+    // vues markdown ouvertes au démarrage s'affichent avant que le vault
+    // existe ; leurs blocs sont enregistrés avec un message d'attente et
+    // doivent être re-rendus maintenant qu'on est prêt.
+    this.scheduleDashboardRefresh();
+
     // Hide loading notice and show ready notice
     loadingNotice.hide();
 
@@ -395,14 +401,11 @@ export default class CRM extends Plugin {
    * le bloc au lieu de casser la vue.
    */
   private renderCrmDisplayBlock(source: string, el: HTMLElement): void {
-    if (!this.vault) {
-      const loading = document.createElement('div');
-      loading.className = 'crm-dashboard-error';
-      loading.textContent = 'crm-display : markdown-crm est encore en cours de chargement...';
-      el.appendChild(loading);
-      return;
-    }
-
+    // Le bloc est créé et enregistré MÊME si le vault n'est pas prêt :
+    // à l'ouverture d'Obsidian, les vues markdown rendent avant que
+    // initializePlugin() ait créé le vault. Sans enregistrement, ces
+    // blocs restaient bloqués sur "en cours de chargement..." pour
+    // toujours. initializePlugin() les re-rend une fois prêt.
     const block = document.createElement('div');
     block.className = 'crm-dashboard-block';
     el.appendChild(block);
@@ -410,6 +413,14 @@ export default class CRM extends Plugin {
     // Nettoyage des blocs détruits (changement de vue, re-render markdown)
     this.dashboardBlocks = this.dashboardBlocks.filter(b => b.el.isConnected);
     this.dashboardBlocks.push({ el: block, source });
+
+    if (!this.vault) {
+      const loading = document.createElement('div');
+      loading.className = 'crm-dashboard-error';
+      loading.textContent = 'crm-display : markdown-crm est encore en cours de chargement...';
+      block.appendChild(loading);
+      return;
+    }
 
     new DashboardRenderer(this.vault)
       .render(block, source)
