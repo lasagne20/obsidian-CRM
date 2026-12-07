@@ -3432,7 +3432,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 .data-table td .field-link,
 .metadata-object-table td .field-link {
-    display: block !important; /* le .field-link de base est en flex centré */
+    /* PAS de !important ici : le JS masque le pill (display:none inline)
+       quand la valeur est vide (champ date vide → input seul) ; un
+       display:block !important écrasait ce masquage et affichait le pill
+       "Aucune date sélectionnée" EN PLUS de l'input dans les cellules.
+       La spécificité (0,2,1) suffit à battre le .field-link de base. */
+    display: block; /* le .field-link de base est en flex centré */
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
