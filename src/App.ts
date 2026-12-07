@@ -528,7 +528,7 @@ export class ObsidianApp implements IApp {
         );
     }
 
-    async open(url: string): Promise<void> {
+    async open(url: string, newTab?: boolean): Promise<void> {
         // Check if it's a file path or external URL
         if (url.startsWith('http://') || url.startsWith('https://')) {
             // External URL - open in browser
@@ -539,7 +539,11 @@ export class ObsidianApp implements IApp {
             const filePath = url.split('#')[0];
             const file = this.app.vault.getAbstractFileByPath(filePath);
             if (file instanceof TFile) {
-                await this.app.workspace.getLeaf().openFile(file);
+                // newTab (clic molette ou Ctrl/Cmd+clic sur un lien CRM) :
+                // getLeaf('tab') ouvre un nouvel onglet, getLeaf(false)
+                // réutilise l'onglet actif
+                const leaf = this.app.workspace.getLeaf(newTab ? 'tab' : false);
+                await leaf.openFile(file);
             } else {
                 console.error('File not found:', filePath);
             }
