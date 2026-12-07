@@ -86,7 +86,11 @@ export class ObsidianApp implements IApp {
         const abstractFile = this.app.vault.getAbstractFileByPath(file.path);
         if (abstractFile instanceof TFile || abstractFile instanceof TFolder) {
             try {
-                await this.app.vault.delete(abstractFile);
+                // force: true est OBLIGATOIRE pour les dossiers — Obsidian
+                // refuse vault.delete(TFolder) sans force, même vide
+                // (SystemError "rm returned EISDIR"). La lib ne supprime que
+                // des dossiers vides ou déjà fusionnés, forcer est sans risque.
+                await this.app.vault.delete(abstractFile, true);
             } catch (error) {
                 console.error(`Error deleting ${file.path}:`, error);
                 throw error;
