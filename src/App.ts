@@ -239,10 +239,19 @@ export class ObsidianApp implements IApp {
         return abstractFile instanceof TFile;
     }
 
+    // Diagnostic "frontmatter illisible" : un cachedRead par chemin et par
+    // session. Sans mémo, chaque rendu d'une page avec enfants (findChildren
+    // sonde getMetadata sur tout le vault) relisait chaque fichier sans
+    // frontmatter — I/O disque au premier accès et flood de warnings.
+    private frontmatterDiagnosticDone = new Set<string>();
+
     async getMetadata(file: IFile): Promise<any> {
         const cache = this.app.metadataCache.getCache(file.path);
         const frontmatter = cache?.frontmatter;
-        if (frontmatter === undefined) {
+        if (frontmatter === undefined
+            && file.path.endsWith('.md')
+            && !this.frontmatterDiagnosticDone.has(file.path)) {
+            this.frontmatterDiagnosticDone.add(file.path);
             // The file may carry a frontmatter block that Obsidian failed to
             // parse (invalid YAML, e.g. a \r splitting a quoted value across
             // two lines). Log it so unreadable files are diagnosable instead
