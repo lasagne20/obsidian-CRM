@@ -499,6 +499,43 @@ export default class CRM extends Plugin {
           }
         })
     );
+
+    // Imprimer : ouvre le fichier puis déclenche le dialogue d'impression
+    // natif d'Obsidian (pas de génération de PDF intermédiaire)
+    menu.addItem((item) =>
+      item
+        .setTitle("Imprimer")
+        .setIcon("printer")
+        .onClick(async () => {
+          if (!file || !(file instanceof TFile)) {
+            return;
+          }
+          await this.printFile(file);
+        })
+    );
+  }
+
+  /**
+   * Ouvre le fichier dans la vue active, attend son rendu, puis déclenche
+   * la commande native "Print" d'Obsidian (dialogue d'impression système
+   * sur le rendu du fichier — le display CRM est imprimé tel qu'affiché).
+   */
+  async printFile(file: TFile): Promise<void> {
+    const leaf = this.app.workspace.getLeaf(false);
+    await leaf.openFile(file);
+
+    // Laisser la vue markdown se rendre avant d'ouvrir le dialogue
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    const commands = (this.app as any).commands;
+    if (commands?.commands?.['app:print']) {
+      commands.executeCommandById('app:print');
+    } else {
+      new Notice(
+        "Commande d'impression indisponible dans cette version d'Obsidian " +
+        "— utilisez Exporter en PDF puis imprimez"
+      );
+    }
   }
 
   async loadSettings() {
