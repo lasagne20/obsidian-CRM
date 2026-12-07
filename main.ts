@@ -1,6 +1,6 @@
 import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, TFolder } from 'obsidian';
 import * as L from 'leaflet';
-import { Vault, ISettings } from 'markdown-crm';
+import { Vault, ISettings, DashboardRenderer } from 'markdown-crm';
 import { ObsidianApp } from 'src/App';
 import { CRMSettingTab } from 'settings';
 import { FileFolderManager } from 'src/FileFolderManager';
@@ -78,15 +78,21 @@ export default class CRM extends Plugin {
   public loadedClassNames: string[] = [];
   public ollamaService: OllamaService | null = null;
   public agentService: AgentService | null = null;
+  // Blocs crm-display vivants (rendus dans les vues markdown ouvertes)
+  private dashboardBlocks: { el: HTMLElement; source: string }[] = [];
+  private dashboardRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   async onload() {
-    // Build marker: proves which main.js build is actually loaded.
-    // If this timestamp does not match the latest build, Obsidian is
-    // running a stale or different main.js.
-    
     // Load settings first
     await this.loadSettings();
-    
+
+    // Blocs ```crm-display``` : dashboards YAML (tables, circles...) dans
+    // n'importe quel fichier, sans fichier courant. Enregistré tôt : le
+    // processeur s'applique aux vues rendues après coup.
+    this.registerMarkdownCodeBlockProcessor("crm-display", (source: string, el: HTMLElement) => {
+      this.renderCrmDisplayBlock(source, el);
+    });
+
     // Add settings tab once
     this.addSettingTab(new CRMSettingTab(this.app, this));
     
@@ -278,6 +284,15 @@ export default class CRM extends Plugin {
       })
     );
 
+    // Refresh des blocs crm-display quand le contenu du vault change
+    // (édition d'une fiche, renommage...), débouncé pour ne pas re-render
+    // à chaque frappe.
+    this.registerEvent(
+      this.app.metadataCache.on("changed", () => {
+        this.scheduleDashboardRefresh();
+      })
+    );
+
 
     // Initial replacement
     await this.replaceMetadataContainer();
@@ -371,6 +386,56 @@ export default class CRM extends Plugin {
       console.error("❌ Error replacing metadata container:", error);
       this.currentFilePath = null;
     }
+  }
+
+  /**
+   * Rend un bloc ```crm-display``` : YAML au même format que display.items
+   * (type: table/circle/line..., source.class, conditions, groupBy...),
+   * sans fichier courant. Les erreurs (YAML invalide...) s'affichent dans
+   * le bloc au lieu de casser la vue.
+   */
+  private renderCrmDisplayBlock(source: string, el: HTMLElement): void {
+    if (!this.vault) {
+      const loading = document.createElement('div');
+      loading.className = 'crm-dashboard-error';
+      loading.textContent = 'crm-display : markdown-crm est encore en cours de chargement...';
+      el.appendChild(loading);
+      return;
+    }
+
+    const block = document.createElement('div');
+    block.className = 'crm-dashboard-block';
+    el.appendChild(block);
+
+    // Nettoyage des blocs détruits (changement de vue, re-render markdown)
+    this.dashboardBlocks = this.dashboardBlocks.filter(b => b.el.isConnected);
+    this.dashboardBlocks.push({ el: block, source });
+
+    new DashboardRenderer(this.vault)
+      .render(block, source)
+      .catch((error: any) => console.error('crm-display : erreur de rendu', error));
+  }
+
+  /**
+   * Re-render débouncé des blocs crm-display encore présents dans le DOM
+   * après un changement de métadonnées dans le vault.
+   */
+  private scheduleDashboardRefresh(): void {
+    if (!this.vault) { return; }
+    if (this.dashboardRefreshTimer) {
+      clearTimeout(this.dashboardRefreshTimer);
+    }
+    this.dashboardRefreshTimer = setTimeout(() => {
+      this.dashboardRefreshTimer = null;
+      const live = this.dashboardBlocks.filter(b => b.el.isConnected);
+      this.dashboardBlocks = live;
+      for (const block of live) {
+        block.el.innerHTML = '';
+        new DashboardRenderer(this.vault)
+          .render(block.el, block.source)
+          .catch((error: any) => console.error('crm-display : erreur de refresh', error));
+      }
+    }, 1500);
   }
 
   // Add icon to right-click menu
