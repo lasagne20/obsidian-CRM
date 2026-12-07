@@ -5,6 +5,41 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.8] - 2026-12-07
+
+### ✨ Added
+
+#### Blocs `crm-display` (dashboards YAML)
+- **N'importe quel fichier .md peut contenir des tableaux et cercles CRM** via un bloc de code ```crm-display```, au même format YAML que `display.items` des configs de classe (`type: table` avec `source.class`/`conditions`/`columns`, `type: circle` avec `groupBy`, `line`/`column`/`tabs` pour la mise en page)
+- **Pas de frontmatter ni de propriétés requises** : le bloc fonctionne dans un fichier libre placé n'importe où (ex. `Listes contacts.md`)
+- **Rafraîchissement automatique** (débounce 1,5 s) des blocs visibles quand une fiche du vault change
+- **Erreurs YAML affichées dans le bloc** au lieu de casser la vue
+
+#### Assistant CRM (IA Ollama)
+- **Chat IA latéral** (icône robot, commande "Assistant CRM") avec mode agent : recherche et création de fiches via Ollama en function calling
+- **Réponses en markdown avec liens cliquables** vers les fiches, sans citation du chemin de fichier
+- **Validation du parent à la création**, recherche web optionnelle, boutons stop et reset du chat
+
+#### Divers
+- **"Rafraîchir l'objet" affiche une notice honnête** : rangé (avec la destination), non rangé (parent non résolu) ou succès — au lieu d'un succès silencieux quand rien n'a bougé
+- **FileSearchModal : recherche par code postal ou département** pour les lieux issus des data GeoJSON
+- **EmailProperty : extraction de l'adresse e-mail d'un collage quelconque** (signature complète, nom + mail...) ; `getCopyValue()` copie l'adresse nue
+
+### 🐛 Fixed
+
+- **SelectProperty : une valeur stockée absente des options** (ex. `Région` avec accent) s'affiche telle quelle en option fantôme (italique/gris) au lieu de retomber silencieusement sur la première option — risque d'écrasement de la vraie valeur éliminé
+- **`getFile()` renvoie les dossiers** (contrat IApp) : "Rafraîchir l'objet" range de nouveau les fiches (le déplacement était silencieusement sauté)
+- **Suppression des dossiers** : `force: true` (Obsidian refuse `vault.delete(TFolder)` sans force, erreur EISDIR)
+- **Sanitisation des retours chariot (`\r`) avant écriture du frontmatter** : les valeurs contenant un CR ne cassent plus le YAML (guillemet coupé en deux lignes, frontmatter illisible)
+- **Troncature propre des liens dans les tableaux** (ellipse en fin de nom) et des chips inline MultiFileProperty (au début du nom)
+- **FormulaProperty : plus de collision** quand le nom d'une formule est aussi celui d'une propriété existante
+- **Agent CRM** : tools au format wrappé OpenAI (function calling réparé avec qwen3), arguments des `tool_calls` en objet, recherche insensible aux accents et tirets, recherche vault obligatoire avant réponse
+- **Déplacement parent racine** : fusion quand le dossier destination existe déjà, `onCreate` exécuté seulement à la création (library, bundled)
+
+### ⚡ Performance
+
+- **Latence d'affichage réduite à l'ouverture des fiches** : `findChildren` mémoïsé par read scope, formules marquées `write=false` non persistées, `listFiles` en conversion superficielle (plus de chaîne parents/enfants sur ~2600 fichiers à chaque rendu), diagnostic frontmatter mémoïsé
+
 ## [1.0.7] - 2026-12-04
 
 ### ✨ Added
