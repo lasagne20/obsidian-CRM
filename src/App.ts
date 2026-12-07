@@ -1,6 +1,7 @@
 import { App, Notice, TFile, TFolder, setIcon } from 'obsidian';
 import { IApp, IFile, IFolder, ISettings } from 'markdown-crm';
 import { FileSearchModal, MediaSearchModal, MultiFileSearchModal, SelectFromListModal, MultiSelectFromListModal } from './Modals/index';
+import { sanitizeFrontmatter, sanitizeFrontmatterValue } from './Utils/frontmatterSanitizer';
 
 /**
  * ObsidianApp - Adapter implementing IApp interface from markdown-crm library
@@ -222,7 +223,28 @@ export class ObsidianApp implements IApp {
 
     async getMetadata(file: IFile): Promise<any> {
         const cache = this.app.metadataCache.getCache(file.path);
-        return cache?.frontmatter || {};
+        const frontmatter = cache?.frontmatter;
+        if (frontmatter === undefined) {
+            // The file may carry a frontmatter block that Obsidian failed to
+            // parse (invalid YAML, e.g. a \r splitting a quoted value across
+            // two lines). Log it so unreadable files are diagnosable instead
+            // of silently appearing property-less.
+            const tfile = this.app.vault.getAbstractFileByPath(file.path);
+            if (tfile instanceof TFile) {
+                try {
+                    const content = await this.app.vault.cachedRead(tfile);
+                    if (content.startsWith('---')) {
+                        console.warn(
+                            `Frontmatter illisible (YAML invalide) : ${file.path}` +
+                            ` — vérifier les retours chariot (\\r) dans les valeurs`
+                        );
+                    }
+                } catch (error) {
+                    // Read failures are not this method's concern
+                }
+            }
+        }
+        return frontmatter || {};
     }
 
     async updateMetadata(file: IFile, metadata: any): Promise<void> {
@@ -241,7 +263,11 @@ export class ObsidianApp implements IApp {
         await this.app.fileManager.processFrontMatter(tfile, (frontmatter) => {
             // Merge new metadata with existing instead of replacing all
             // This preserves properties not included in the metadata parameter
-            Object.assign(frontmatter, metadata);
+            Object.assign(frontmatter, sanitizeFrontmatterValue(metadata));
+            // Obsidian's YAML serializer doesn't escape \r: sanitize existing
+            // values too, otherwise re-serializing a pre-existing CR-bearing
+            // value would produce invalid YAML (quote split across two lines).
+            sanitizeFrontmatter(frontmatter);
         });
 
         await cacheChanged;
