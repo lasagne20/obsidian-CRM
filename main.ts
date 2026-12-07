@@ -516,8 +516,8 @@ export default class CRM extends Plugin {
         })
     );
 
-    // Imprimer : ouvre le fichier puis déclenche le dialogue d'impression
-    // natif d'Obsidian (pas de génération de PDF intermédiaire)
+    // Imprimer : ouvre le fichier puis imprime son rendu (display CRM
+    // inclus) via une fenêtre dédiée et le dialogue système
     menu.addItem((item) =>
       item
         .setTitle("Imprimer")
@@ -532,26 +532,133 @@ export default class CRM extends Plugin {
   }
 
   /**
-   * Ouvre le fichier dans la vue active, attend son rendu, puis déclenche
-   * la commande native "Print" d'Obsidian (dialogue d'impression système
-   * sur le rendu du fichier — le display CRM est imprimé tel qu'affiché).
+   * Ouvre le fichier dans la vue active, attend son rendu (display CRM
+   * inclus), puis imprime le contenu de la fiche via une fenêtre dédiée :
+   * le rendu y est copié avec les styles de l'app (thème + plugin) et le
+   * dialogue d'impression système se lance dessus — seule la fiche est
+   * imprimée, pas l'interface Obsidian. window.open est bloqué hors clic
+   * direct (le user gesture est perdu après les awaits) ; on passe donc
+   * par une BrowserWindow Electron, avec repli sur un iframe caché.
    */
   async printFile(file: TFile): Promise<void> {
     const leaf = this.app.workspace.getLeaf(false);
     await leaf.openFile(file);
 
-    // Laisser la vue markdown se rendre avant d'ouvrir le dialogue
-    await new Promise(resolve => setTimeout(resolve, 500));
+    // Laisser la vue markdown se rendre ET le display CRM s'insérer
+    // (replaceMetadataContainer est déclenché par le changement de leaf)
+    await new Promise(resolve => setTimeout(resolve, 800));
 
-    const commands = (this.app as any).commands;
-    if (commands?.commands?.['app:print']) {
-      commands.executeCommandById('app:print');
-    } else {
-      new Notice(
-        "Commande d'impression indisponible dans cette version d'Obsidian " +
-        "— utilisez Exporter en PDF puis imprimez"
-      );
+    const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (!activeView) {
+      new Notice("Impossible d'imprimer : aucune vue markdown active");
+      return;
     }
+
+    const html = this.buildPrintHtml(file, activeView);
+
+    if (await this.printWithElectron(html)) {
+      return;
+    }
+    this.printWithIframe(html);
+  }
+
+  /**
+   * Construit le document HTML autonome imprimé : styles de l'app (thème
+   * Obsidian + styles du plugin, feuilles cross-origin ignorées) et rendu
+   * de la fiche. Les classes et variables CSS du body (thème clair/sombre,
+   * couleurs custom) sont reportées : elles portent les variables
+   * utilisées par le display CRM (--text-normal, --background-primary...).
+   */
+  private buildPrintHtml(file: TFile, activeView: MarkdownView): string {
+    let css = '';
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        for (const rule of Array.from((sheet as CSSStyleSheet).cssRules)) {
+          css += rule.cssText + '\n';
+        }
+      } catch {
+        // feuille de style non lisible (cross-origin) : ignorée
+      }
+    }
+
+    const bodyClasses = document.body.className;
+    const bodyStyle = (document.body.getAttribute('style') ?? '').replace(/"/g, '&quot;');
+    const content = activeView.contentEl.outerHTML;
+
+    return (
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      `<title>${file.basename}</title>` +
+      `<style>${css}</style>` +
+      `</head><body class="${bodyClasses}" style="${bodyStyle}">` +
+      content +
+      '</body></html>'
+    );
+  }
+
+  /**
+   * Impression via une BrowserWindow Electron : le HTML est écrit dans un
+   * fichier temporaire du dossier du plugin puis chargé dans une fenêtre
+   * dédiée sur laquelle webContents.print ouvre le dialogue système.
+   * Retourne false si Electron n'est pas accessible (version mobile,
+   * API remote indisponible...) pour laisser le repli iframe prendre le
+   * relais.
+   */
+  private async printWithElectron(html: string): Promise<boolean> {
+    const electron = (window as any).electron ?? (window as any).require?.('electron');
+    const remote = electron?.remote;
+    if (!remote?.BrowserWindow) {
+      return false;
+    }
+
+    const adapter = this.app.vault.adapter as any;
+    const tempPath = `${this.manifest.dir}/crm-print-tmp.html`;
+    try {
+      await adapter.write(tempPath, html);
+
+      const win = new remote.BrowserWindow({ autoHideMenuBar: true });
+      const basePath = typeof adapter.getBasePath === 'function' ? adapter.getBasePath() : '';
+      await win.loadURL('file:///' + basePath.replace(/\\/g, '/') + '/' + tempPath);
+
+      // Le callback arrive à la fermeture du dialogue (impression OU annulation)
+      win.webContents.print({ printBackground: true }, () => {
+        win.destroy();
+        adapter.remove(tempPath).catch(() => { /* fichier déjà supprimé */ });
+      });
+      return true;
+    } catch (error) {
+      console.error('❌ Impression via Electron :', error);
+      try { await adapter.remove(tempPath); } catch { /* rien */ }
+      return false;
+    }
+  }
+
+  /**
+   * Repli sans Electron : un iframe hors écran reçoit le document et son
+   * contentWindow.print() n'imprime que le contenu de l'iframe. L'iframe
+   * est retiré longtemps après : le dialogue d'impression reste ouvert
+   * autant que nécessaire.
+   */
+  private printWithIframe(html: string): void {
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'position:fixed;right:100%;bottom:100%;width:794px;height:1123px;border:0;visibility:hidden;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument;
+    if (!doc) {
+      iframe.remove();
+      new Notice("Impossible d'imprimer : iframe indisponible");
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    // Laisser le CSS s'appliquer et les images se charger avant d'imprimer
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => iframe.remove(), 120000);
+    }, 700);
   }
 
   async loadSettings() {
