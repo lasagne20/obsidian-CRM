@@ -163,10 +163,18 @@ export class ObsidianApp implements IApp {
         return folders;
     }
 
-    async getFile(path: string): Promise<IFile | null> {
+    async getFile(path: string): Promise<IFile | IFolder | null> {
         const abstractFile = this.app.vault.getAbstractFileByPath(path);
         if (abstractFile instanceof TFile) {
             return this.toIFile(abstractFile);
+        }
+        // Contrat IApp : getFile doit renvoyer les DOSSIERS aussi. La lib
+        // teste `'children' in résultat` (updateParentFolder : déplacement
+        // d'un dossier dédié, destination existante...) ; renvoyer null
+        // pour un dossier faisait silencieusement sauter tout le
+        // déplacement ("Rafraîchir l'objet" ne bougeait rien).
+        if (abstractFile instanceof TFolder) {
+            return this.toIFolder(abstractFile);
         }
         
         // Extraire le nom du fichier du path
@@ -454,7 +462,7 @@ export class ObsidianApp implements IApp {
 
     async getTemplateContent(templateName: string): Promise<string> {
         const file = await this.getFile(templateName);
-        if (file) {
+        if (file && 'extension' in file) {
             return await this.readFile(file);
         }
         return '';

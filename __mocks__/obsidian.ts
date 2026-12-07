@@ -20,6 +20,12 @@ export const TFile = jest.fn().mockImplementation((path) => ({
   extension: path?.split('.').pop() || '',
 }));
 
+export const TFolder = jest.fn().mockImplementation((path) => ({
+  path,
+  name: path?.split('/').pop() || '',
+  children: [],
+}));
+
 export class FuzzySuggestModal {
   containerEl: any;
   app: any;
