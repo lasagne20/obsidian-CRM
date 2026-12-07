@@ -181,7 +181,10 @@ describe('ObsidianApp.listFiles()', () => {
             extension: 'md',
             name: 'test.md',
         });
-        expect(result[0].parent).toBeDefined();
-        expect(result[0].parent?.path).toBe('parent-folder');
+        // Conversion superficielle : ce scan convertit tout le vault à
+        // chaque rendu, pas de relations profondes ici (dossiers profonds
+        // via getFile()/getFolder()).
+        expect(result[0].parent).toBeUndefined();
+        expect(result[0].children).toBeUndefined();
     });
 });

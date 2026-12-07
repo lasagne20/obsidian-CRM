@@ -142,16 +142,22 @@ export class ObsidianApp implements IApp {
     async listFiles(folder?: IFolder): Promise<IFile[]> {
         // Get ALL files from vault (including newly created files)
         const files = this.app.vault.getFiles();
-        
+
         const classFiles: IFile[] = [];
-        
+
         for (const file of files) {
             if (folder && !file.path.startsWith(folder.path)) {
                 continue;
             }
-            classFiles.push(this.toIFile(file));
+            // Conversion superficielle : ce scan parcourt tout le vault à
+            // chaque rendu de page (~2600 fichiers) — pas de chaîne parents
+            // ni de collecte récursive des enfants ici. Les consommateurs
+            // (computeListFiles, getFromLink, findChildren) n'utilisent que
+            // path/name/basename/extension ; les dossiers profonds restent
+            // disponibles via getFile()/getFolder().
+            classFiles.push(this.toIFile(file, false));
         }
-        
+
         return classFiles;
     }
 
