@@ -528,7 +528,7 @@ export class ObsidianApp implements IApp {
         );
     }
 
-    async open(url: string, newTab?: boolean): Promise<void> {
+    async open(url: string, newTab?: boolean, options?: { tab?: string }): Promise<void> {
         // Check if it's a file path or external URL
         if (url.startsWith('http://') || url.startsWith('https://')) {
             // External URL - open in browser
@@ -544,10 +544,61 @@ export class ObsidianApp implements IApp {
                 // réutilise l'onglet actif
                 const leaf = this.app.workspace.getLeaf(newTab ? 'tab' : false);
                 await leaf.openFile(file);
+                // options.tab (ex: clic sur un contact d'un envoi groupé) :
+                // activer l'onglet nommé du display de la fiche ouverte.
+                if (options?.tab) {
+                    this.activateTabInLeaf(leaf, options.tab, file.path);
+                }
             } else {
                 console.error('File not found:', filePath);
             }
         }
+    }
+
+    /**
+     * Active l'onglet nommé (bouton .tab-header) du display rendu dans
+     * la leaf ouverte. Le display est asynchrone ET peut être re-rendu
+     * plusieurs fois juste après l'ouverture (active-leaf-change, puis
+     * refresh du vault) : chaque re-render remplace le DOM et repart
+     * sur le premier onglet, ce qui annulait le clic unique initial.
+     * On ré-affirme donc l'onglet à intervalles réguliers jusqu'à ce
+     * qu'il reste actif de façon stable (~1s sans retombée), et on
+     * s'arrête si la leaf n'affiche plus le fichier ouvert.
+     */
+    private activateTabInLeaf(leaf: any, tabName: string, openedPath?: string): void {
+        const intervalMs = 100;
+        const maxAttempts = 80;      // ~8s max
+        const stableNeeded = 10;     // ~1s sans retombée = re-rendus terminés
+        let attempts = 0;
+        let stable = 0;
+        const timer = setInterval(() => {
+            attempts++;
+            const view = leaf?.view;
+            // La leaf a changé de fichier (navigation manuelle) : abandon
+            if (openedPath && view?.file?.path && view.file.path !== openedPath) {
+                clearInterval(timer);
+                return;
+            }
+            const container = view?.containerEl as HTMLElement | undefined;
+            const headers = container?.querySelectorAll('.tab-header');
+            let isActive = false;
+            if (headers && headers.length) {
+                for (let i = 0; i < headers.length; i++) {
+                    const header = headers.item(i) as HTMLElement;
+                    if ((header.textContent ?? '').trim() === tabName) {
+                        if (!header.classList.contains('active')) {
+                            header.click();
+                        }
+                        isActive = true;
+                        break;
+                    }
+                }
+            }
+            stable = isActive ? stable + 1 : 0;
+            if (stable >= stableNeeded || attempts >= maxAttempts) {
+                clearInterval(timer);
+            }
+        }, intervalMs);
     }
 
     async waitForFileMetaDataUpdate(filePath: string, key: string, callback: () => Promise<void>): Promise<void> {
