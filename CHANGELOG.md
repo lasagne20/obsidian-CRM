@@ -5,6 +5,27 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.9] - 2026-12-08
+
+### ✨ Added
+
+#### Timeline multi-sources (suivi des contacts)
+- **Fusion de plusieurs journaux de suivi dans une même timeline** : journal local de la fiche (éditable, libellé `label`, ex. « Accueil ») + suivis d'ObjectProperty d'autres fiches (sources `class`/`smartFilter`/`conditions`/`property`) avec **write-back** — l'édition écrit chez la fiche source, pas dans la fiche courante
+- **Sources de fiches dérivées** (lecture seule, ex. Actions réalisées) : `mapping` (colonne interlocuteur ← propriété commercial de l'action), `defaults` (valeur fixe, ex. type « Action »), `rowClass` (fond ambré), conditions de filtrage — jamais copiées dans la propriété
+- **Colonne `_source`** : lien cliquable vers la fiche d'où vient la ligne
+- **Bouton + avec menu de cibles** : ajout direct chez une cible ou « Envoi groupé... » (modale à cases à cocher, type/description/date partagés) → une entrée identique avec `groupId` invisible partagé chez chaque contact
+- **`groupDisplay: names`** : noms des contacts empilés et cliquables au lieu du badge icône+nombre, **une seule ligne par groupe**
+- **`groupOpenTab`** : clic sur un nom → la fiche du contact s'ouvre directement sur son onglet « Suivie » (activation résiliente : l'onglet est ré-affirmé pendant les re-rendus du display)
+- **Suppression groupée** : « Supprimer partout (N) » ou « seulement cette ligne »
+
+#### Formules
+- **`FormulaProperty` avec `children: true`** : la formule reçoit `enfants` — les valeurs des propriétés de chaque fiche enfant — pour agréger au-delà de la fiche courante (ex. `dernierContact` = date max parmi le suivi de l'institution ET celui de chaque personne liée)
+
+### 🐛 Fixed
+- **Titres de propriétés** : le `title` de la config s'affiche dans les fiches même sans `title:` d'item de display
+- **Tables** : plus de titre de propriété dans les cellules (l'étiquette empilée au-dessus du widget désalignait verticalement les lignes)
+- **Étoiles (RatingProperty)** : couleur du thème `--interactive-accent`, taille 22px, opacité 0.55 — visibles sans être criardes
+
 ## [1.0.8] - 2026-12-07
 
 ### ✨ Added
