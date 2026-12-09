@@ -664,7 +664,19 @@ export class ObsidianApp implements IApp {
     }
 
     async selectMultipleFile(vault: any, classes: string[], options: any): Promise<(IFile | undefined)[]> {
-        return new Promise((resolve) => {
+        return new Promise(async (resolve) => {
+            // Même barre de recherche que le suggesteur des fiches :
+            // chips, recherche secondaire et tri de la section `search`
+            // de la classe — uniformité FileProperty / MultiFileProperty
+            const { ClassFileModals } = await import('./Modals/Modals');
+            const classFileModals = new ClassFileModals(
+                this.app,
+                vault,
+                this,
+                async () => {}
+            );
+            const { searchConfig, classIcons } = await classFileModals.resolveSearchModalData(classes);
+
             const modal = new MultiFileSearchModal(
                 this.app,
                 vault,
@@ -724,9 +736,17 @@ export class ObsidianApp implements IApp {
                 classes,
                 {
                     hint: options?.hint || "Select files (Enter to select, Ctrl+Space for multi-select)",
-                    optionalFilter: options?.validationFunction
+                    optionalFilter: options?.validationFunction,
+                    classIcons: classIcons,
+                    searchConfig: searchConfig
                 }
             );
+            // Attendre la liste FILTRÉE et les valeurs de chips avant
+            // l'ouverture : getItems() synchrone ignore optionalFilter et
+            // le premier rendu cacherait des textes de recherche sans
+            // les valeurs (voir preloadSearchValues)
+            await modal.preloadItems();
+            await modal.preloadSearchValues();
             modal.open();
         });
     }

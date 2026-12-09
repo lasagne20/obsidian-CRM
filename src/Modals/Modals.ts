@@ -30,6 +30,53 @@ export class ClassFileModals {
      * @param onFileSelected - Optional callback when file is selected or created
      * @param options - Optional filter and hint options
      */
+    /**
+     * Résout la personnalisation du modal de recherche (chips, tri, titre)
+     * depuis la première classe qui définit une section `search`, ainsi
+     * que les icônes de classe. Réutilisable par tous les pickers
+     * (FileProperty, MultiFileProperty) pour une barre uniforme.
+     */
+    async resolveSearchModalData(classNames: string[]): Promise<{ searchConfig: any; classIcons: Record<string, string> }> {
+        let searchConfig: any = null;
+        const classIcons: Record<string, string> = {};
+        const factory = this.vault.getDynamicClassFactory();
+        if (factory) {
+            const configManager = (factory as any).configManager;
+            for (const cn of classNames) {
+                try {
+                    const config = await configManager.getClassConfig(cn);
+
+                    // Store the class icon for later use
+                    classIcons[cn] = config.classIcon || 'folder';
+
+                    if (!searchConfig && config.search) {
+                        // Enrich the chips with the property definitions
+                        // (icon, select options, date formatting, derived path)
+                        searchConfig = {
+                            ...config.search,
+                            properties: (config.search.properties || []).map((chip: any) => {
+                                const propertyConfig = config.properties?.[chip.name] || {};
+                                const isDate = propertyConfig.type === 'DateProperty' || propertyConfig.type === 'RangeDateProperty';
+                                return {
+                                    name: chip.name,
+                                    color: chip.color,
+                                    icon: chip.icon || propertyConfig.icon,
+                                    options: propertyConfig.options,
+                                    type: isDate ? 'date' : chip.type,
+                                    derivedFrom: propertyConfig.derivedFrom,
+                                    display: chip.display
+                                };
+                            })
+                        };
+                    }
+                } catch (error) {
+                    console.warn(`Could not load data for ${cn}:`, error);
+                }
+            }
+        }
+        return { searchConfig, classIcons };
+    }
+
     async openClassFileSuggester(className: string | string[], onFileSelected?: (file: any) => void, options?: any) {
         const classNames = Array.isArray(className) ? className : [className];
         
@@ -75,40 +122,15 @@ export class ClassFileModals {
 
             // Check if classes have data sources and aggregate all data items
             let dataItems: any[] = [];
-            const classIcons: Record<string, string> = {};
             // Search modal customization (chips, sort, title) from the first
             // class that defines a `search` section
-            let searchConfig: any = null;
+            const { searchConfig, classIcons } = await this.resolveSearchModalData(expandedClassNames);
             const factory = this.vault.getDynamicClassFactory();
             if (factory) {
                 const configManager = (factory as any).configManager;
                 for (const cn of expandedClassNames) {
                     try {
                         const config = await configManager.getClassConfig(cn);
-
-                        // Store the class icon for later use
-                        classIcons[cn] = config.classIcon || 'folder';
-
-                        if (!searchConfig && config.search) {
-                            // Enrich the chips with the property definitions
-                            // (icon, select options, date formatting, derived path)
-                            searchConfig = {
-                                ...config.search,
-                                properties: (config.search.properties || []).map((chip: any) => {
-                                    const propertyConfig = config.properties?.[chip.name] || {};
-                                    const isDate = propertyConfig.type === 'DateProperty' || propertyConfig.type === 'RangeDateProperty';
-                                    return {
-                                        name: chip.name,
-                                        color: chip.color,
-                                        icon: chip.icon || propertyConfig.icon,
-                                        options: propertyConfig.options,
-                                        type: isDate ? 'date' : chip.type,
-                                        derivedFrom: propertyConfig.derivedFrom,
-                                        display: chip.display
-                                    };
-                                })
-                            };
-                        }
 
                         if (config.data && config.data.length > 0) {
                             const classData = await configManager.loadClassData(cn);
@@ -121,7 +143,7 @@ export class ClassFileModals {
                     }
                 }
             }
-            
+
             // Show suggester with create option and data items
             this.showClassFileSuggester(expandedClassNames, ClassConstructor, dataItems, classIcons, onFileSelected, options, searchConfig);
         } catch (error) {
@@ -229,6 +251,10 @@ export class ClassFileModals {
 
         // Property values must be ready before the first render, otherwise
         // chips are skipped and the config sort never applies
+        // Idem pour la liste filtrée : getItems() synchrone ignore
+        // optionalFilter — sans l'attente, la modale s'ouvre sur la
+        // liste complète non filtrée ($entry, etc.)
+        await modal.preloadItems();
         await modal.preloadSearchValues();
         modal.open();
     }

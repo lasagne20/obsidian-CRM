@@ -49,11 +49,13 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     private classes: string[];
     private hint: string;
     public choosed: string | TFile | null = null;
-    private optionalFilter?: (file: Classe) => boolean;
+    private optionalFilter?: (file: Classe) => boolean | Promise<boolean>;
     private dataItems: any[];
     private vault: any;
     private classIcons: Record<string, string>;
     private cachedItems: (TFile | string)[] | null = null;
+    // Liste SANS optionalFilter (repli global à partir de 3 caractères)
+    private cachedUnfilteredItems: (TFile | string)[] | null = null;
     private isLoadingItems: boolean = false;
     // Cache for getItemText to avoid repeated normalization and metadata access
     private itemTextCache: WeakMap<TFile, string> = new WeakMap();
@@ -74,7 +76,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         classes: string[] = [],
         args: {
             hint?: string;
-            optionalFilter?: (file: Classe) => boolean;
+            optionalFilter?: (file: Classe) => boolean | Promise<boolean>;
             dataItems?: any[];
             classIcons?: Record<string, string>;
             searchConfig?: SearchModalConfig;
@@ -189,7 +191,12 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         const propNames = [...new Set([...chipNames, ...(this.searchConfig.sort ? [this.searchConfig.sort] : [])])];
         if (propNames.length === 0) return;
 
-        const files = this.getItems().filter(item => typeof item !== 'string') as TFile[];
+        // Valeurs de chips pour TOUS les fichiers (liste GLOBALE si le
+        // picker a un filtre) : le repli à 3+ caractères affiche des
+        // fiches hors filtre — mêmes chips et même texte de recherche
+        // secondaire que la liste filtrée
+        const sourceItems = this.cachedUnfilteredItems ?? this.cachedItems;
+        const files = (sourceItems ?? this.getItems()).filter(item => typeof item !== 'string') as TFile[];
         const values = new Map<TFile, Record<string, any>>();
         const chipsByName = new Map(chips.map(chip => [chip.name, chip]));
 
@@ -255,6 +262,12 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
 
         this.searchValues = values;
 
+        // Le premier rendu a pu se faire AVANT le préchargement (course
+        // open/preload) : getItemText a alors caché des textes SANS les
+        // valeurs de chips. Invalider ce cache pour que la recherche
+        // fuzzy utilise bien "Nom + institution + poste", puis re-rendre.
+        this.clearItemTextCache();
+
         // If the modal is already open, refresh the displayed suggestions.
         // Obsidian's HTMLElement.trigger works in the plugin runtime;
         // dispatchEvent is the standard fallback.
@@ -280,8 +293,29 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         try {
             const items = await this.getItemsAsync();
             this.cachedItems = items;
+            // Repli global : liste sans le filtre (conditions $entry,
+            // directLink...) préchargée en parallèle — dès 3 caractères
+            // saisis, la recherche s'étend à toutes les fiches des classes
+            this.cachedUnfilteredItems = this.optionalFilter
+                ? await this.getItemsAsync(false)
+                : null;
             // Clear cache when items change
             this.clearItemTextCache();
+            // Si la modale est déjà ouverte, les suggestions affichées
+            // viennent de la passe synchrone NON filtrée : les rafraîchir
+            // dès que la liste filtrée est prête
+            if (this.inputEl) {
+                try {
+                    (this.inputEl as any).trigger?.('input');
+                } catch (error) {
+                    // Noop
+                }
+                try {
+                    this.inputEl.dispatchEvent(new Event('input'));
+                } catch (error) {
+                    // Noop
+                }
+            }
         } catch (error) {
             console.error("❌ Error preloading items:", error);
         } finally {
@@ -298,7 +332,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         this.itemTextCache = new WeakMap();
     }
     
-    async getItemsAsync(): Promise<(TFile | string)[]> {
+    async getItemsAsync(applyOptionalFilter: boolean = true): Promise<(TFile | string)[]> {
         const items: (TFile | string)[] = [];
         
         // Get existing files first
@@ -325,9 +359,9 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         }
         
         // Apply optional filter if present - convert TFile to Classe first
-        if (this.optionalFilter) {
+        if (applyOptionalFilter && this.optionalFilter) {
             const filteredFiles: TFile[] = [];
-            
+
             for (const file of files) {
                 try {
                     // Convert TFile to IFile
@@ -337,18 +371,20 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                         extension: file.extension,
                         name: file.name
                     };
-                    
+
                     // Get Classe instance from vault
                     const classe = await this.vault.getFromFile(iFile);
-                    // Apply filter
-                    if (classe && this.optionalFilter(classe)) {
+                    // Apply filter (async : les conditions de la lib
+                    // renvoient une Promise — sans l'await, elle était
+                    // toujours truthy et laissait passer tous les fichiers)
+                    if (classe && await this.optionalFilter(classe)) {
                         filteredFiles.push(file);
                     }
                 } catch (error) {
                     console.warn(`Error filtering file ${file.path}:`, error);
                 }
             }
-            
+
             files = filteredFiles;
         }
         
@@ -374,6 +410,17 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     }
 
     getItems(): (TFile | string)[] {
+        // 3+ caractères saisis : recherche GLOBALE — le filtre de conditions
+        // ($entry, directLink...) est écarté pour retrouver une personne
+        // qui n'est pas dans l'institution attendue ; en dessous de 3
+        // caractères, la liste filtrée s'applique (comportement normal)
+        const typedQuery = (this.inputEl?.value ?? '').trim();
+        if (typedQuery.length >= 3 && this.cachedUnfilteredItems) {
+            const items = [...this.cachedUnfilteredItems];
+            this.addCreateOption(items);
+            return items;
+        }
+
         // If we have cached items from async loading, use them
         if (this.cachedItems) {
             const items = [...this.cachedItems];
@@ -485,7 +532,38 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
      */
     getSuggestions(query: string): FuzzyMatch<TFile | string>[] {
         // Normalize query to remove accents for matching
-        const suggestions = super.getSuggestions(this.normalizeText(query));
+        const normalized = this.normalizeText(query);
+        const words = normalized.split(/\s+/).filter(word => word.length > 0);
+
+        let suggestions: FuzzyMatch<TFile | string>[];
+        if (words.length > 1) {
+            // Recherche multi-mots : chaque mot doit matcher (ET), ordre
+            // libre — "vizille fix" trouve "Sebastien Fix" du Collège
+            // vizille même si "fix" précède "vizille" dans le texte
+            // (nom + chips). Score = somme des scores des mots.
+            const matchers = words.map(word => prepareFuzzySearch(word));
+            const results: FuzzyMatch<TFile | string>[] = [];
+            for (const item of this.getItems()) {
+                const text = this.getItemText(item);
+                let totalScore = 0;
+                let allMatched = true;
+                for (const matcher of matchers) {
+                    const result = matcher(text);
+                    if (!result) {
+                        allMatched = false;
+                        break;
+                    }
+                    totalScore += result.score;
+                }
+                if (allMatched) {
+                    results.push({ item, match: { score: totalScore, matches: [] } });
+                }
+            }
+            results.sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0));
+            suggestions = results;
+        } else {
+            suggestions = super.getSuggestions(normalized);
+        }
 
         // The configured sort ALWAYS applies (most recent on top): the fuzzy
         // score still FILTERS while typing, but the display order stays the
@@ -582,15 +660,17 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             setIcon(classIconEl, iconName);
         }
 
-        // Property columns (date, state dot...) BEFORE the title, so the date
-        // forms a fixed, aligned column at the left edge for easy scanning
+        // Add the main text (bold) : ALIGNED LEFT, right after the icon.
+        // The title takes the remaining space (flex: 1), pushing the
+        // chips and class label to the right.
+        const textEl = content.createSpan({ cls: "suggestion-title" });
+        textEl.textContent = displayText;
+
+        // Property chips (institution, poste, date, state dot...) AFTER
+        // the title : right side, never shifting the name column
         if (typeof item.item !== 'string') {
             this.renderChips(item.item, content);
         }
-
-        // Add the main text (bold)
-        const textEl = content.createSpan({ cls: "suggestion-title" });
-        textEl.textContent = displayText;
 
         // Add class info on the right for multi-class searches
         if (className && this.classes.length > 1) {
@@ -610,13 +690,22 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     private renderChips(file: TFile, content: HTMLElement): void {
         const chips = this.searchConfig?.properties;
         if (!chips || chips.length === 0) return;
+
+        // Le conteneur est TOUJOURS créé (même sans valeurs) : la colonne
+        // chips garde une largeur fixe, le titre démarre aligné sur toutes
+        // les lignes, qu'il y ait 0, 1 ou 2 chips rendues
+        const chipsEl = content.createDiv({ cls: "suggestion-chips" });
         const values = this.searchValues.get(file);
         if (!values) return;
 
-        const chipsEl = content.createDiv({ cls: "suggestion-chips" });
         for (const chip of chips) {
             const raw = values[chip.name];
-            if (raw === null || raw === undefined || raw === '') continue;
+            if (raw === null || raw === undefined || raw === '') {
+                // Slot vide de même largeur : la colonne de ce chip reste
+                // alignée entre toutes les lignes du modal
+                chipsEl.createSpan({ cls: "suggestion-chip suggestion-chip-empty" });
+                continue;
+            }
 
             // Color: explicit override, otherwise the select option color.
             // Names are mapped to Obsidian theme variables when known.
@@ -809,6 +898,23 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                 }
             } else {
                 text = item.basename;
+            }
+
+            // Recherche SECONDAIRE sur les chips affichées (ex: institution,
+            // poste) : leurs valeurs (déjà nettoyées et préchargées) sont
+            // ajoutées APRÈS le nom dans le texte fuzzy — une saisie
+            // "vizille" trouve les personnes du Lycée de Vizille, mais les
+            // correspondances sur le nom restent mieux classées
+            if (this.searchConfig?.properties?.length) {
+                const values = this.searchValues.get(item);
+                if (values) {
+                    const extras = this.searchConfig.properties
+                        .map(chip => values[chip.name])
+                        .filter(value => value !== null && value !== undefined && value !== '');
+                    if (extras.length > 0) {
+                        text = `${text} ${extras.join(' ')}`;
+                    }
+                }
             }
         }
         

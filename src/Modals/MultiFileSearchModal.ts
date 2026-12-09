@@ -1,5 +1,5 @@
 import { App, TFile, FuzzyMatch, setIcon } from 'obsidian';
-import { FileSearchModal } from './FileSearchModal';
+import { FileSearchModal, SearchModalConfig } from './FileSearchModal';
 import { Classe } from 'markdown-crm';
 
 /**
@@ -17,9 +17,10 @@ export class MultiFileSearchModal extends FileSearchModal {
         classes: string[] = [],
         args: {
             hint?: string;
-            optionalFilter?: (file: Classe) => boolean;
+            optionalFilter?: (file: Classe) => boolean | Promise<boolean>;
             dataItems?: any[];
             classIcons?: Record<string, string>;
+            searchConfig?: SearchModalConfig;
         } = {}
     ) {
         // Set default hint for multi-select if not provided

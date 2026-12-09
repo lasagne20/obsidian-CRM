@@ -6,6 +6,10 @@ import { CRMSettingTab } from 'settings';
 import { FileFolderManager } from 'src/FileFolderManager';
 import { ClassFileModals } from 'src/Modals/Modals';
 import { EmailCaptureModal } from 'src/Modals/EmailCaptureModal';
+import { SendMailModal } from 'src/Modals/SendMailModal';
+import { MultiSelectFromListModal } from 'src/Modals/MultiSelectFromListModal';
+import { collectMailRecipients, MailRecipient } from 'src/Services/Mail/MailRecipients';
+import { ThunderbirdBridge } from 'src/Services/Mail/ThunderbirdBridge';
 import { OllamaService, AgentService } from 'src/Services/IA';
 import { AIChatView, VIEW_TYPE_AI_CHAT } from 'src/Views/AIChatView';
 
@@ -78,6 +82,8 @@ export default class CRM extends Plugin {
   public loadedClassNames: string[] = [];
   public ollamaService: OllamaService | null = null;
   public agentService: AgentService | null = null;
+  // Pont Obsidian -> Thunderbird pour l'envoi de mails (Ctrl+M)
+  public mailBridge: ThunderbirdBridge | null = null;
   // Blocs crm-display vivants (rendus dans les vues markdown ouvertes)
   private dashboardBlocks: { el: HTMLElement; source: string }[] = [];
   private dashboardRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -202,6 +208,77 @@ export default class CRM extends Plugin {
       name: 'CRM: Enregistrer des emails',
       callback: () => {
         new EmailCaptureModal(this.app, this.vault, this.settings, this.obsidianApp).open();
+      }
+    });
+
+    // Pont HTTP pour l'extension Thunderbird « Obsidian CRM Bridge » :
+    // l'extension sonde 127.0.0.1:4590 et ouvre la fenêtre de composition
+    this.mailBridge = new ThunderbirdBridge();
+    this.mailBridge.start();
+
+    // Envoyer un mail au contact de la fiche courante : template au
+    // choix, corps éditable, réponse dans le fil existant si possible,
+    // entrée de suivi loggée automatiquement. Depuis une Action ou une
+    // Institution, un fuzzy modal propose les personnes liées (fiche
+    // courante incluse) avec sélection multiple.
+    this.addCommand({
+      id: 'crm-send-mail',
+      name: 'CRM: Envoyer un mail au contact courant',
+      hotkeys: [{ modifiers: ['Ctrl'], key: 'm' }],
+      callback: async () => {
+        const activeFile = this.app.workspace.getActiveFile();
+        if (!activeFile) {
+          new Notice('Aucun fichier actif.');
+          return;
+        }
+        const fiche = await (this.vault as any).getFromLink(activeFile.path);
+        if (!fiche) {
+          new Notice('Le fichier actif n\'est pas une fiche CRM.');
+          return;
+        }
+        const recipients = await collectMailRecipients(this.app, this.vault, fiche);
+        const withEmail = recipients.filter((r) => r.email);
+        if (!withEmail.length) {
+          new Notice('Aucun destinataire avec adresse email trouvé pour cette fiche.');
+          return;
+        }
+        // Un seul destinataire : modal d'envoi direct. Plusieurs :
+        // MultiSelectFromListModal standard du plugin (Espace pour
+        // cocher, Entrée pour valider)
+        const openMailModal = (chosen: MailRecipient[]) => {
+          if (!chosen.length) { return; }
+          new SendMailModal(this.app, this.vault, chosen, this.mailBridge!).open();
+        };
+        if (withEmail.length === 1) {
+          openMailModal(withEmail);
+        } else {
+          new MultiSelectFromListModal<MailRecipient>(
+            this.app,
+            withEmail,
+            openMailModal,
+            (r) => `${r.name} <${r.email}>`,
+            'Choisir les destinataires (Ctrl+Space pour cocher, Entrée pour valider)'
+          ).open();
+        }
+      }
+    });
+
+    // Gestion des templates de mail (classe TemplateMail) : recherche
+    // et création avec la même barre unifiée que les autres classes
+    this.addCommand({
+      id: 'crm-manage-mail-templates',
+      name: 'CRM: Gérer les templates de mail',
+      hotkeys: [{ modifiers: ['Ctrl'], key: 't' }],
+      callback: async () => {
+        await this.classFileModals?.openClassFileSuggester('TemplateMail', async (file) => {
+          if (file) {
+            const filePath = file.getPath ? file.getPath() : file.path;
+            const tFile = this.app.vault.getAbstractFileByPath(filePath);
+            if (tFile instanceof TFile) {
+              await this.app.workspace.getLeaf().openFile(tFile);
+            }
+          }
+        });
       }
     });
 
@@ -783,6 +860,12 @@ export default class CRM extends Plugin {
     if (this.folderManager) {
       this.folderManager.destroy();
       this.folderManager = null;
+    }
+
+    // Cleanup du pont Thunderbird
+    if (this.mailBridge) {
+      this.mailBridge.stop();
+      this.mailBridge = null;
     }
 
     // Cleanup AI chat view

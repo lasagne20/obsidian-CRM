@@ -2,7 +2,11 @@ import { App, SuggestModal } from 'obsidian';
 
 /**
  * Modal to select multiple items from a list with fuzzy search
- * Uses Space to select/deselect items, Enter to confirm selection
+ * Uses Ctrl+Space to select/deselect the highlighted item, Enter to
+ * confirm selection. Follows the mechanics proven in
+ * MultiFileSearchModal (keydown sur l'input + .is-selected), le
+ * hack historique (Espace + réécriture de la valeur de l'input)
+ * ne fonctionnait plus dans les versions récentes d'Obsidian.
  */
 export class MultiSelectFromListModal<T> extends SuggestModal<T> {
     private items: T[];
@@ -10,7 +14,8 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
     private onChoose: (items: T[]) => void;
     private displayFunc: (item: T) => string;
     private hint: string;
-    private confirmed: boolean = false;
+    private counterEl: HTMLElement | null = null;
+    private boundOnKeyDown: (evt: KeyboardEvent) => void;
 
     constructor(
         app: App,
@@ -24,7 +29,8 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         this.selectedItems = new Set<T>();
         this.onChoose = onChoose;
         this.displayFunc = displayFunc;
-        this.hint = hint || "Select items from the list (Space to select/deselect, Enter to confirm)";
+        this.hint = hint || "Select items (Ctrl+Space to toggle, Enter to confirm)";
+        this.boundOnKeyDown = (evt: KeyboardEvent) => this.onKeyDown(evt);
     }
 
     onOpen() {
@@ -38,52 +44,57 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         hintEl.style.color = "var(--text-muted)";
 
         // Add selection counter
-        const counterEl = this.containerEl.createDiv("selection-counter");
-        counterEl.style.padding = "4px 12px";
-        counterEl.style.fontSize = "0.85em";
-        counterEl.style.color = "var(--text-accent)";
-        this.updateCounter(counterEl);
+        this.counterEl = this.containerEl.createDiv("selection-counter");
+        this.counterEl.style.padding = "4px 12px";
+        this.counterEl.style.fontSize = "0.85em";
+        this.counterEl.style.color = "var(--text-accent)";
+        this.updateCounter();
 
-        // Add this div before the suggestions list
+        // Add these divs before the suggestions list
         const inputContainer = this.containerEl.querySelector(".prompt");
         if (inputContainer) {
-            inputContainer.prepend(counterEl);
+            inputContainer.prepend(this.counterEl);
             inputContainer.prepend(hintEl);
         }
 
-        // Add custom keydown handler for space bar
-        const inputEl = this.inputEl;
-        if (inputEl) {
-            inputEl.addEventListener('keydown', (evt: KeyboardEvent) => {
-                if (evt.key === ' ' && !evt.ctrlKey && !evt.metaKey && !evt.altKey) {
-                    evt.preventDefault();
-                    evt.stopPropagation();
-                    
-                    // Get the currently highlighted suggestion
-                    const suggestions = this.containerEl.querySelectorAll('.suggestion-item');
-                    const selected = this.containerEl.querySelector('.is-selected');
-                    
-                    if (selected) {
-                        const index = Array.from(suggestions).indexOf(selected);
-                        if (index >= 0 && index < this.items.length) {
-                            this.toggleSelection(this.items[index]);
-                            this.updateCounter(counterEl);
-                            
-                            // Force re-render of suggestions to update checkboxes
-                            const currentValue = inputEl.value;
-                            inputEl.value = currentValue + ' ';
-                            inputEl.value = currentValue;
-                            inputEl.dispatchEvent(new Event('input'));
-                        }
-                    }
-                }
-            });
+        this.inputEl?.addEventListener('keydown', this.boundOnKeyDown);
+    }
+
+    onClose() {
+        this.inputEl?.removeEventListener('keydown', this.boundOnKeyDown);
+        super.onClose();
+
+        // Call onChoose with selected items
+        const selectedArray = Array.from(this.selectedItems);
+        this.onChoose(selectedArray);
+    }
+
+    private onKeyDown(evt: KeyboardEvent): void {
+        // Ctrl+Space : cocher/décocher l'élément surligné sans fermer
+        if (evt.code === 'Space' && evt.ctrlKey) {
+            evt.preventDefault();
+            evt.stopPropagation();
+            const activeItem = this.getActiveSuggestion();
+            if (activeItem !== null) {
+                this.toggleSelection(activeItem);
+                this.updateCounter();
+                this.renderAllSuggestions();
+            }
         }
+    }
+
+    /** Item correspondant à la suggestion surlignée (.is-selected). */
+    private getActiveSuggestion(): T | null {
+        const activeEl = this.resultContainerEl?.querySelector('.suggestion-item.is-selected');
+        if (!activeEl) { return null; }
+        const index = Array.from(this.resultContainerEl?.children ?? []).indexOf(activeEl);
+        const suggestions = this.getSuggestions(this.inputEl?.value ?? '');
+        return suggestions[index] ?? null;
     }
 
     getSuggestions(query: string): T[] {
         const lowerQuery = query.toLowerCase();
-        
+
         if (!query) {
             return this.items;
         }
@@ -96,13 +107,13 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
 
     renderSuggestion(item: T, el: HTMLElement): void {
         const isSelected = this.selectedItems.has(item);
-        
+
         // Create container for checkbox and text
         const container = el.createDiv({ cls: 'multi-select-suggestion' });
         container.style.display = 'flex';
         container.style.alignItems = 'center';
         container.style.gap = '8px';
-        
+
         // Add checkbox indicator
         const checkbox = container.createDiv({ cls: 'multi-select-checkbox' });
         checkbox.style.width = '16px';
@@ -112,7 +123,7 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         checkbox.style.display = 'flex';
         checkbox.style.alignItems = 'center';
         checkbox.style.justifyContent = 'center';
-        
+
         if (isSelected) {
             checkbox.style.backgroundColor = 'var(--interactive-accent)';
             checkbox.style.borderColor = 'var(--interactive-accent)';
@@ -120,11 +131,11 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
             checkbox.style.color = 'var(--text-on-accent)';
             checkbox.style.fontWeight = 'bold';
         }
-        
+
         // Add text
         const textEl = container.createDiv({ cls: 'multi-select-text' });
         textEl.textContent = this.displayFunc(item);
-        
+
         if (isSelected) {
             textEl.style.fontWeight = '600';
             textEl.style.color = 'var(--interactive-accent)';
@@ -134,27 +145,25 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
     onChooseSuggestion(item: T, evt: MouseEvent | KeyboardEvent): void {
         // Enter key confirms selection
         if (evt instanceof KeyboardEvent && evt.key === 'Enter') {
-            this.confirmed = true;
             this.close();
         } else {
             // Click toggles selection
             this.toggleSelection(item);
-            
-            // Update counter
-            const counterEl = this.containerEl.querySelector('.selection-counter');
-            if (counterEl) {
-                this.updateCounter(counterEl as HTMLElement);
-            }
-            
-            // Force re-render to update checkboxes
-            const inputEl = this.inputEl;
-            if (inputEl) {
-                const currentValue = inputEl.value;
-                inputEl.value = currentValue + ' ';
-                inputEl.value = currentValue;
-                inputEl.dispatchEvent(new Event('input'));
-            }
+            this.updateCounter();
+            this.renderAllSuggestions();
         }
+    }
+
+    /** Re-render des suggestions affichées (cases à cocher à jour). */
+    private renderAllSuggestions(): void {
+        const suggestionItems = this.getSuggestions(this.inputEl?.value ?? '');
+        Array.from(this.resultContainerEl?.children ?? []).forEach((el, idx) => {
+            const item = suggestionItems[idx];
+            if (item !== undefined) {
+                (el as HTMLElement).textContent = '';
+                this.renderSuggestion(item, el as HTMLElement);
+            }
+        });
     }
 
     private toggleSelection(item: T): void {
@@ -165,18 +174,11 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         }
     }
 
-    private updateCounter(counterEl: HTMLElement): void {
+    private updateCounter(): void {
+        if (!this.counterEl) { return; }
         const count = this.selectedItems.size;
-        counterEl.textContent = count === 0 
-            ? 'No items selected' 
+        this.counterEl.textContent = count === 0
+            ? 'No items selected'
             : `${count} item${count > 1 ? 's' : ''} selected`;
-    }
-
-    onClose() {
-        super.onClose();
-        
-        // Call onChoose with selected items
-        const selectedArray = Array.from(this.selectedItems);
-        this.onChoose(selectedArray);
     }
 }
