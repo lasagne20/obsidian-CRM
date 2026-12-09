@@ -5,6 +5,23 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-12-09
+
+### ✨ Added
+
+#### Envoi de mail depuis une fiche (Ctrl+M)
+- **Pont avec Thunderbird** : le plugin fait tourner un serveur local (127.0.0.1:4590) sondé par l'extension companion « Obsidian CRM Bridge » (xpi fourni à la racine du dépôt) — réponse dans le fil choisi avec `In-Reply-To`/`References` corrects, corps du template injecté au-dessus du texte cité, mise au premier plan de la fenêtre de composition
+- **Choix du fil en 2 temps** : le modal propose à quel mail répondre (reçus ET envoyés, via l'historique Thunderbird) ou de créer un nouveau fil ; repli `mailto:` si l'extension est absente
+- **Sélection multiple de destinataires** : depuis une Action/Institution, les personnes liées (liens sortants + backlinks) sont proposées dans un fuzzy modal multi-sélection (Ctrl+Space pour cocher, Entrée pour valider) ; envoi groupé en nouveau fil, suivi Email loggé chez chaque destinataire
+- **Templates de mail** (classe `TemplateMail`) : objet + corps avec variables substituées (`{nom}`, `{email}`, `{institution}`...), Ctrl+T pour les gérer
+
+#### Barre de recherche uniforme
+- **Chips et section `search` de la classe** aussi dans le suggesteur multi-sélection des `MultiFileProperty` — même barre que la recherche de fiches
+- **Filtres asynchrones** (`optionalFilter` peut être une Promise)
+
+### 🐛 Fixed
+- **MultiSelectFromListModal** : la sélection clavier ne fonctionnait plus dans les versions récentes d'Obsidian — mécaniques éprouvées de `MultiFileSearchModal` (Ctrl+Space sur la suggestion surlignée, re-render propre des cases)
+
 ## [1.0.9] - 2026-12-08
 
 ### ✨ Added
