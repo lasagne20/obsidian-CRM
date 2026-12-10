@@ -48,15 +48,17 @@ export class SelectFromListModal<T> extends FuzzySuggestModal<T> {
 
     onChooseItem(item: T, evt: MouseEvent | KeyboardEvent): void {
         this.choosed = item;
-        this.onChoose(item);
     }
 
     onClose() {
         super.onClose();
-        
-        // If modal was closed without selecting an item, call onChoose with null
-        if (this.choosed === null) {
-            this.onChoose(null);
-        }
+
+        // Obsidian appelle close() AVANT onChooseItem (Entrée/clic) :
+        // résoudre immédiatement ici renverrait null même quand un choix
+        // a été fait. Résoudre après un délai laisse onChooseItem
+        // s'exécuter d'abord (même contournement que FileSearchModal).
+        setTimeout(() => {
+            this.onChoose(this.choosed);
+        }, 100);
     }
 }
