@@ -5,6 +5,25 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.11] - 2026-12-10
+
+### ✨ Added
+
+#### Tables de données (dataTable)
+- **Nouvel item display `dataTable`** : rend, sur une fiche, les entrées JSON de la section `data` d'une classe (pas des fichiers md) dont le champ `parent` est le nom de la fiche courante — ex. les centres de loisirs et écoles d'une commune
+- **Rendu visuellement distinct** des tables de fichiers : badge « Données », bordures pointillées, lignes atténuées ; les entrées ayant déjà une fiche sont omises (elles migrent vers les tables de fichiers normales)
+- **Bouton « Créer la fiche » par ligne** : matérialise l'entrée en fichier md (process onCreate exécutés, fusion des data de la classe) puis ouvre la fiche créée
+- Config : `type: dataTable`, `source.class`, `columns [{name, propertyName}]`
+
+#### Création depuis une donnée (fix lib markdown-crm)
+- **`createInstanceFromData` lance désormais les processes `onCreate`** : une commune geo.json née en classe Lieu avec `type: Commune` commute vers Commune (UpdateClassAction) et enchaîne la fusion de ses data — avant, aucun process ne s'exécutait sur ce chemin
+
+### 🐛 Fixed
+- **Extension Thunderbird bridge 1.3.3** : signature des identités préservée (`beginNew` sans body + injection), envoi groupé (`to` en tableau), corps markdown rendu proprement (paragraphes, `<br>`, gras/italique)
+
+### ⚡ Performance
+- **Cache d'affichage** : version du vault mémorisée par fiche — revenir sur un onglet resté ouvert ne relance plus un `getDisplay` complet si rien n'a changé (tag `data-crm-file` pour ne jamais réutiliser le display d'un autre fichier ouvert dans le même onglet)
+
 ## [1.0.10] - 2026-12-09
 
 ### ✨ Added

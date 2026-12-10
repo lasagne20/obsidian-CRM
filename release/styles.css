@@ -3617,14 +3617,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
     justify-content: flex-start;
 }
 
-/* Colonne _fileName des DynamicTable (lien <a> direct dans le td) */
+/* Colonne _fileName des DynamicTable (lien <a> direct dans le td) :
+   retour à la ligne au lieu de l'ellipsis — le nom complet reste
+   visible même dans une colonne étroite */
 .data-table td a.file-link {
     display: block;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* Erreur dans un bloc crm-display (YAML invalide, items manquants) */
@@ -3799,4 +3800,60 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .mail-threads-status {
   color: var(--text-muted);
   font-style: italic;
+}
+
+/* ===== Table de données (entrées JSON, pas des fichiers md) ===== */
+/* Distincte des tables de fichiers : bordure pointillée, lignes atténuées,
+   badge « Données », bouton de création par ligne. */
+.crm-data-table-container .crm-data-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.7em;
+  font-weight: normal;
+  font-style: italic;
+  color: var(--text-on-accent);
+  background-color: var(--text-muted);
+  vertical-align: middle;
+}
+.crm-data-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+  border: 1px dashed var(--background-modifier-border);
+}
+.crm-data-table th,
+.crm-data-table td {
+  border: 1px dashed var(--background-modifier-border);
+  padding: 6px 10px;
+  text-align: center;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  font-style: italic;
+  color: var(--text-muted);
+}
+.crm-data-table th {
+  background-color: var(--background-secondary);
+  font-weight: bold;
+}
+.crm-data-table .crm-data-create-cell {
+  text-align: right;
+}
+.crm-data-create-btn {
+  padding: 2px 10px;
+  font-size: 0.85em;
+  cursor: pointer;
+  background-color: var(--interactive-normal);
+  color: var(--text-normal);
+  border: 1px solid var(--interactive-accent);
+  border-radius: 4px;
+}
+.crm-data-create-btn:hover {
+  background-color: var(--interactive-accent-hover);
+}
+.crm-data-create-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
