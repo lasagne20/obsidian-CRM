@@ -820,4 +820,17 @@ export class ObsidianApp implements IApp {
             });
         }
     }
+
+    async promptText(options: { title?: string; value?: string }): Promise<string | null> {
+        const { PromptModal } = await import('./Modals/PromptModal');
+        return new Promise((resolve) => {
+            const modal = new PromptModal(
+                this.app,
+                options?.title || 'Saisir une valeur',
+                options?.value || '',
+                (result) => resolve(result)
+            );
+            modal.open();
+        });
+    }
 }
