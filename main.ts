@@ -77,6 +77,13 @@ export default class CRM extends Plugin {
   public settings: Settings = DEFAULT_SETTINGS;
   private currentFilePath: string | null = null;
   private currentDisplayGeneration: number = 0;
+  // Version du vault : incrémentée à chaque changement de métadonnées,
+  // création, renommage ou suppression de fichier. Comparée à la version
+  // mémorisée au rendu d'une fiche pour ne PAS reconstruire un affichage
+  // encore valide (retour sur un onglet resté ouvert).
+  private vaultMetadataVersion: number = 0;
+  // Version du vault au moment du rendu, par chemin de fiche
+  private renderedDisplayVersions = new Map<string, number>();
   private folderManager: FileFolderManager | null = null;
   private classFileModals: ClassFileModals | null = null;
   public loadedClassNames: string[] = [];
@@ -326,16 +333,21 @@ export default class CRM extends Plugin {
     // Watch for file changes to update folder styles
     this.registerEvent(
       this.app.vault.on('create', (file) => {
+        this.vaultMetadataVersion++;
         this.folderManager?.onFileCreated(file);
       })
     );
     this.registerEvent(
       this.app.vault.on('delete', (file) => {
+        this.vaultMetadataVersion++;
+        this.renderedDisplayVersions.delete(file.path);
         this.folderManager?.onFileDeleted(file);
       })
     );
     this.registerEvent(
       this.app.vault.on('rename', (file, oldPath) => {
+        this.vaultMetadataVersion++;
+        this.renderedDisplayVersions.delete(oldPath);
         this.folderManager?.onFileRenamed(file, oldPath);
 
         // Signaler à la lib tout déplacement de fichier fait HORS d'elle
@@ -363,9 +375,12 @@ export default class CRM extends Plugin {
 
     // Refresh des blocs crm-display quand le contenu du vault change
     // (édition d'une fiche, renommage...), débouncé pour ne pas re-render
-    // à chaque frappe.
+    // à chaque frappe. Chaque changement incrémente aussi la version du
+    // vault : les affichages de fiches (tables...) seront reconstruits
+    // à la prochaine activation seulement si quelque chose a changé.
     this.registerEvent(
       this.app.metadataCache.on("changed", () => {
+        this.vaultMetadataVersion++;
         this.scheduleDashboardRefresh();
       })
     );
@@ -392,12 +407,21 @@ export default class CRM extends Plugin {
     if (!file) return;
 
     // Check if we're still on the same file - if so, check if display still exists
-    if (this.currentFilePath === file.path) {
-      const view = activeView.contentEl;
-      const existingDisplay = view.querySelector('.crm-custom-display');
-      if (existingDisplay) {
-        return;
-      }
+    // Rendu déjà présent, pour CE fichier, et vault inchangé depuis ce
+    // rendu : pas de reconstruction. Le DOM d'une feuille reste vivante
+    // quand on change d'onglet : revenir sur une fiche à plusieurs tables
+    // relançait un getDisplay complet (re-scan du vault, plusieurs
+    // secondes) pour rien. Le tag data-crm-file est indispensable :
+    // changer de fichier dans le MÊME onglet laisse l'affichage du
+    // fichier précédent dans le DOM — sans lui, revenir sur une fiche
+    // déjà rendue (version correspondante) affichait le display d'un
+    // autre fichier. Si le vault a changé entre-temps, on reconstruit.
+    const existingDisplayCheck =
+      activeView.contentEl.querySelector('.crm-custom-display') as HTMLElement | null;
+    if (existingDisplayCheck
+        && existingDisplayCheck.dataset.crmFile === file.path
+        && this.renderedDisplayVersions.get(file.path) === this.vaultMetadataVersion) {
+      return;
     }
 
     // Set the current file path immediately to prevent race conditions
@@ -458,12 +482,19 @@ export default class CRM extends Plugin {
       const wrapper = document.createElement('div');
       wrapper.addClass('crm-custom-display');
       wrapper.appendChild(customDisplay);
+      // Tag le rendu avec son fichier : le court-circuit de retour sur
+      // la fiche ne s'applique qu'à un affichage de CE fichier
+      wrapper.dataset.crmFile = file.path;
 
       // Insert after the hidden metadata container
       metadataContainer.parentElement?.insertBefore(wrapper, metadataContainer.nextSibling);
 
       // Remember the current file path
       this.currentFilePath = file.path;
+      // Version du vault capturée pour ce rendu : le prochain passage
+      // sur cette fiche skippera la reconstruction tant que rien
+      // n'a changé dans le vault
+      this.renderedDisplayVersions.set(file.path, this.vaultMetadataVersion);
 
     } catch (error) {
       console.error("❌ Error replacing metadata container:", error);
