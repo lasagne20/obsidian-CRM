@@ -5,6 +5,17 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.13] - 2026-12-11
+
+### 🐛 Fixed
+
+#### Rangement
+- **Matérialisation du parent depuis les data** : un enfant dont la propriété parent pointe une fiche inexistante (ex : délégué créé depuis l'onglet Délégués de TE 38, dont la commune n'a pas encore de fiche) restait dans `Personnes/` avec un lien cassé. Le rangement cherche désormais l'entrée dans les data des classes autorisées par la propriété (+sous-classes) et matérialise la fiche parent comme une création normale (parents gérés en récursif), puis range l'enfant dessous
+- **`onCreate` tente le rangement** même quand la propriété parent est remplie mais ne résout aucune fiche existante (avant : abandon silencieux)
+
+#### Tables
+- **`smartFilter: children` accepte les sous-classes de `source.class`** : une fiche Ecole ou CentreDeLoisirs (`extend: Institution`) apparaît désormais dans la table « Institutions dans la commune » — avant, comparaison exacte du nom de classe
+
 ## [1.0.12] - 2026-12-11
 
 ### ✨ Added
