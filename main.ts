@@ -84,6 +84,8 @@ export default class CRM extends Plugin {
   private vaultMetadataVersion: number = 0;
   // Version du vault au moment du rendu, par chemin de fiche
   private renderedDisplayVersions = new Map<string, number>();
+  // Second passage différé du refresh (cf. setDisplayRefreshCallback)
+  private displayRefreshSecondPassTimer: ReturnType<typeof setTimeout> | null = null;
   private folderManager: FileFolderManager | null = null;
   private classFileModals: ClassFileModals | null = null;
   public loadedClassNames: string[] = [];
@@ -125,20 +127,23 @@ export default class CRM extends Plugin {
     
     // Register display refresh callback
     this.obsidianApp.setDisplayRefreshCallback(() => {
-      
-      // Force removal of existing display before refresh
-      const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-      if (activeView) {
-        const view = activeView.contentEl;
-        const existingCustomDisplays = view.querySelectorAll('.crm-custom-display');
-        if (existingCustomDisplays.length > 0) {
-          existingCustomDisplays.forEach(display => display.remove());
-        }
+      this.forceDisplayRefresh();
+
+      // Tempête de réindexation : une action qui renomme un fichier puis
+      // écrit ses métadonnées (fusion) déclenche renommage, écriture, puis
+      // (folder-notes) déplacement du fichier dans son dossier ~500 ms
+      // plus tard. Le rendu immédiat peut lire un metadataCache encore
+      // périmé — et ce rendu serait ensuite épinglé par le court-circuit
+      // de version (plus aucun événement vault ensuite = jamais
+      // reconstruit). Un second passage forcé ~2 s plus tard reconstruit
+      // l'affichage avec le cache stabilisé.
+      if (this.displayRefreshSecondPassTimer) {
+        clearTimeout(this.displayRefreshSecondPassTimer);
       }
-      
-      this.currentFilePath = null;
-      this.currentDisplayGeneration++; // Invalidate any in-progress display creation
-      this.replaceMetadataContainer();
+      this.displayRefreshSecondPassTimer = setTimeout(() => {
+        this.displayRefreshSecondPassTimer = null;
+        this.forceDisplayRefresh();
+      }, 2000);
     });
     
     // Initialize Vault.classes if not already initialized (library bug fix)
@@ -399,6 +404,27 @@ export default class CRM extends Plugin {
     loadingNotice.hide();
 
   }
+  /**
+   * Rafraîchissement forcé de l'affichage de la vue active : retire le
+   * rendu existant (le court-circuit de version ne s'applique alors plus)
+   * et reconstruit le display de la fiche courante.
+   */
+  private forceDisplayRefresh(): void {
+    // Force removal of existing display before refresh
+    const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (activeView) {
+      const view = activeView.contentEl;
+      const existingCustomDisplays = view.querySelectorAll('.crm-custom-display');
+      if (existingCustomDisplays.length > 0) {
+        existingCustomDisplays.forEach(display => display.remove());
+      }
+    }
+
+    this.currentFilePath = null;
+    this.currentDisplayGeneration++; // Invalidate any in-progress display creation
+    this.replaceMetadataContainer();
+  }
+
   async replaceMetadataContainer() {
     const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!activeView) return;
