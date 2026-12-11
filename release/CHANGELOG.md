@@ -5,6 +5,28 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.12] - 2026-12-11
+
+### ✨ Added
+
+#### Tables de données (dataTable)
+- **`source.conditions`** : filtre les entrées JSON avec le moteur de conditions existant (`equals`, `contains`, groupes...) ; présentes, elles remplacent le filtre par `parent` — ex. lister uniquement les délégués TE 38 d'une institution partenaire
+- **Plucking des tableaux** dans les conditions (`postes.institution` teste chaque poste) et mot-clé `current` sur les valeurs `[[lien]]`
+- **Colonnes à chemin** : `postes[0].poste` résolu via PropertyNavigator dans les entrées
+
+#### Conditions
+- **Indexation de tableau dans les chemins de conditions** (`postes[0].institution`), même syntaxe que les colonnes — permet d'exclure le staff d'une institution des listes de délégués (un délégué a son premier poste ailleurs, sa commune)
+- **Conditions d'affichage par onglet** : un onglet d'un bloc `tabs` peut porter ses propres `conditions` ; s'il échoue, il n'est ni affiché ni rendu — un onglet conditionnel (ex. Délégués) rejoint la barre d'onglets principale au lieu d'un second bloc en bas de page
+
+#### Fusion (dataTable)
+- **« Fusionner... » ouvre la fiche fusionnée** après le merge (comme « Créer la fiche »)
+- **Renommage proposé au Fusionner** (prompt texte) avec feedback par notices
+
+### 🐛 Fixed
+- **SelectFromListModal** : Obsidian appelle `close()` avant `onChooseItem` — résolution différée (setTimeout), sinon le picker renvoyait null après sélection
+- **Rafraîchissement forcé en deux passes** (2e passe à 2s) : le rendu immédiat pouvait lire un `metadataCache` périmé pendant la tempête renommage/écriture/déplacement de folder-note
+- **Fusionner** : cible résolue par nom si le picker ne renvoie pas de fichier ; métadonnées lues avant le renommage ; écriture de guérison différée (1.2s) du cache après déplacement
+
 ## [1.0.11] - 2026-12-10
 
 ### ✨ Added
