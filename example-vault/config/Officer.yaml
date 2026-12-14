@@ -1,0 +1,25 @@
+className: "Officer"
+classIcon: "circle-user-round"
+
+properties:
+  name:
+    type: "NameProperty"
+
+  email:
+    type: "EmailProperty"
+    title: "Email"
+    icon: "mail"
+
+  phone:
+    type: "PhoneProperty"
+    title: "Phone"
+    icon: "phone"
+
+display:
+  items:
+    - type: line
+      items:
+        - type: property
+          name: email
+        - type: property
+          name: phone

@@ -1,0 +1,71 @@
+className: "Activity"
+classIcon: "calendar-check"
+
+parent:
+  property: "organization"
+  folder: "Activities"
+
+populate:
+  - property: organization
+    title: "Which organization is this activity for?"
+
+properties:
+  name:
+    type: "NameProperty"
+
+  organization:
+    type: "FileProperty"
+    title: "Organization"
+    classes: ["Organization"]
+    icon: "building-2"
+
+  status:
+    type: "SelectProperty"
+    title: "Status"
+    icon: "activity"
+    options:
+      - name: "Planned"
+        color: "gray"
+      - name: "In progress"
+        color: "blue"
+      - name: "Done"
+        color: "green"
+      - name: "Invoiced"
+        color: "yellow"
+      - name: "Paid"
+        color: "purple"
+
+  date:
+    type: "DateProperty"
+    title: "Date"
+    icon: "calendar"
+
+  officer:
+    type: "FileProperty"
+    title: "Officer"
+    classes: ["Officer"]
+    icon: "circle-user-round"
+    defaultValue: "defaultOfficer"
+
+  description:
+    type: "TextProperty"
+    title: "Description"
+    icon: "note-text"
+
+display:
+  items:
+    - type: line
+      items:
+        - type: property
+          name: organization
+        - type: property
+          name: status
+        - type: property
+          name: date
+        - type: property
+          name: officer
+
+    - type: line
+      items:
+        - type: property
+          name: description

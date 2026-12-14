@@ -1,0 +1,118 @@
+className: "Place"
+classIcon: "map-pin"
+
+parent:
+  property: "parent"
+
+data:
+  - file: data/places.geo.json
+    dynamic: false
+
+properties:
+  name:
+    type: "NameProperty"
+
+  type:
+    type: "SelectProperty"
+    title: "Type"
+    icon: "map"
+    static: true
+    options:
+      - name: "County"
+        color: "green"
+      - name: "Town"
+        color: "blue"
+
+  parent:
+    type: "FileProperty"
+    title: "Parent place"
+    aliases: ["Parent"]
+    classes: ["Place"]
+    icon: "map-pin"
+    static: true
+
+  latitude:
+    type: "Property"
+    title: "Latitude"
+    icon: "compass"
+
+  longitude:
+    type: "Property"
+    title: "Longitude"
+    icon: "compass"
+
+display:
+  items:
+    - type: line
+      items:
+        - type: property
+          name: type
+        - type: property
+          name: parent
+        - type: property
+          name: latitude
+        - type: property
+          name: longitude
+
+    # Interactive map of the towns, fed by the places.geo.json entries
+    - type: map
+      title: "Map of the valley"
+      source:
+        class: Place
+        conditions:
+          - property: type
+            type: equals
+            value: Town
+      coordinates:
+        latitude: latitude
+        longitude: longitude
+      marker:
+        properties: ['name', 'type']
+
+    - type: tabs
+      tabs:
+        - name: "Towns"
+          items:
+            # Towns that exist as data entries but have no record yet.
+            # The default filter lists entries whose "parent" is the
+            # current place. Create them on demand with the button.
+            - type: dataTable
+              title: "Towns (data, no record yet)"
+              source:
+                class: Place
+              columns:
+                - name: "Name"
+                  propertyName: name
+                - name: "Coordinates"
+                  propertyName: latitude
+
+        - name: "Organizations"
+          items:
+            - type: table
+              title: "Organizations in this place"
+              source:
+                class: Organization
+                smartFilter: children
+              columns:
+                - name: "Name"
+                  propertyName: _fileName
+                - name: "Type"
+                  propertyName: type
+                - name: "Status"
+                  propertyName: status
+                - name: "Officer"
+                  propertyName: officer
+
+        - name: "People"
+          items:
+            - type: table
+              title: "People in this place"
+              source:
+                class: Person
+                smartFilter: children
+              columns:
+                - name: "Name"
+                  propertyName: _fileName
+                - name: "Roles"
+                  propertyName: roles.filter(organization=$current).role
+                  filter: "text"

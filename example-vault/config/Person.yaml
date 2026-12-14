@@ -1,0 +1,111 @@
+className: "Person"
+classIcon: "user"
+
+parents:
+  - property: roles
+    folder: "People"
+
+populate:
+  - property: roles
+    title: "Where does this person hold a role?"
+
+properties:
+  name:
+    type: "NameProperty"
+
+  email:
+    type: "EmailProperty"
+    title: "Email"
+    icon: "mail"
+
+  phone:
+    type: "PhoneProperty"
+    title: "Phone"
+    icon: "phone"
+
+  linkedin:
+    type: "LinkProperty"
+    title: "LinkedIn"
+    icon: "globe"
+
+  roles:
+    type: "ObjectProperty"
+    title: "Roles"
+    icon: "briefcase"
+    properties:
+      organization:
+        type: "FileProperty"
+        title: "Organization"
+        aliases: ["Institution"]
+        classes: ["Organization", "Place"]
+        icon: "building-2"
+      role:
+        type: "Property"
+        title: "Role"
+        aliases: ["Poste"]
+        icon: "briefcase"
+
+  outreach:
+    type: "ObjectProperty"
+    title: "Outreach journal"
+    appendFirst: true
+    properties:
+      date:
+        type: "DateProperty"
+        title: "Date"
+        icon: "calendar"
+      officer:
+        type: "FileProperty"
+        title: "Officer"
+        classes: ["Officer"]
+        icon: "circle-user-round"
+        defaultValue: "defaultOfficer"
+      type:
+        type: "SelectProperty"
+        title: "Contact type"
+        icon: "send-horizontal"
+        options:
+          - name: "Call"
+            color: "green"
+          - name: "Email"
+            color: "blue"
+          - name: "Meeting"
+            color: "orange"
+          - name: "Event"
+            color: "violet"
+      description:
+        type: "TextProperty"
+        title: "Notes"
+        icon: "note-text"
+
+display:
+  items:
+    - type: line
+      items:
+        - type: property
+          name: email
+        - type: property
+          name: phone
+        - type: property
+          name: linkedin
+
+    - type: tabs
+      tabs:
+        - name: "Profile"
+          items:
+            - type: property
+              name: roles
+
+        - name: "Outreach"
+          items:
+            - type: timeline
+              title: "Outreach journal"
+              property: outreach
+              label: "Direct"
+              sort: desc
+              columns:
+                - property: date
+                - property: type
+                  title: "Contact type"
+                - property: officer
+                - property: description

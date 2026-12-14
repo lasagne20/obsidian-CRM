@@ -1,0 +1,10 @@
+className: "Library"
+classIcon: "library"
+extend: Organization
+
+# Same as School: inherits everything from Organization, brings its
+# own JSON data.
+
+data:
+  - file: data/libraries.json
+    dynamic: false

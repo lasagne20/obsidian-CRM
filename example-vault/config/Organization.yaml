@@ -1,0 +1,281 @@
+className: "Organization"
+classIcon: "building-2"
+
+parent:
+  property: "place"
+  folder: "Orgs"
+
+populate:
+  - property: place
+    title: "Where is this organization located?"
+
+properties:
+  name:
+    type: "NameProperty"
+
+  type:
+    type: "SelectProperty"
+    title: "Type"
+    icon: "building"
+    options:
+      - name: "School"
+        color: "yellow"
+      - name: "Library"
+        color: "cyan"
+      - name: "Community center"
+        color: "orange"
+      - name: "Council"
+        color: "purple"
+      - name: "Other"
+        color: "gray"
+
+  place:
+    type: "FileProperty"
+    title: "Place"
+    classes: ["Place"]
+    icon: "map-pin"
+
+  relation:
+    type: "MultiSelectProperty"
+    title: "Relationship"
+    icon: "handshake"
+    options:
+      - name: "partner"
+        color: "purple"
+      - name: "sponsor"
+        color: "green"
+      - name: "lead"
+        color: "blue"
+      - name: "prospect"
+        color: ""
+
+  site:
+    type: "LinkProperty"
+    title: "Website"
+    icon: "globe"
+
+  email:
+    type: "EmailProperty"
+    title: "Email"
+    icon: "mail"
+
+  phone:
+    type: "PhoneProperty"
+    title: "Phone"
+    icon: "phone"
+
+  address:
+    type: "AdressProperty"
+    title: "Address"
+    icon: "map-pin"
+
+  status:
+    type: "SelectProperty"
+    title: "Status"
+    icon: "activity"
+    options:
+      - name: "Not contacted"
+        color: "gray"
+      - name: "Contact in progress"
+        color: "blue"
+      - name: "In discussion"
+        color: "yellow"
+      - name: "Active partner"
+        color: "green"
+
+  officer:
+    type: "FileProperty"
+    title: "Account officer"
+    classes: ["Officer"]
+    icon: "circle-user-round"
+    defaultValue: "defaultOfficer"
+
+  priority:
+    type: "RatingProperty"
+    title: "Priority"
+    icon: "star"
+
+  outreach:
+    type: "ObjectProperty"
+    title: "Outreach journal"
+    appendFirst: true
+    properties:
+      date:
+        type: "DateProperty"
+        title: "Date"
+        icon: "calendar"
+      officer:
+        type: "FileProperty"
+        title: "Officer"
+        classes: ["Officer"]
+        icon: "circle-user-round"
+        defaultValue: "defaultOfficer"
+      type:
+        type: "SelectProperty"
+        title: "Contact type"
+        icon: "send-horizontal"
+        options:
+          - name: "Call"
+            color: "green"
+          - name: "Email"
+            color: "blue"
+          - name: "Meeting"
+            color: "orange"
+          - name: "Event"
+            color: "violet"
+      description:
+        type: "TextProperty"
+        title: "Notes"
+        icon: "note-text"
+
+display:
+  items:
+    - type: line
+      items:
+        - type: property
+          name: type
+        - type: property
+          name: place
+        - type: property
+          name: status
+        - type: property
+          name: officer
+        - type: property
+          name: priority
+
+    - type: line
+      title: "Contact details"
+      items:
+        - type: property
+          name: site
+        - type: property
+          name: email
+        - type: property
+          name: phone
+        - type: property
+          name: address
+
+    - type: line
+      items:
+        - type: property
+          name: relation
+
+    - type: tabs
+      tabs:
+        - name: "Outreach"
+          items:
+            # Journal of the organization, merged with the journals of
+            # its people (editable, write-back to the person) and with
+            # completed activities (read-only derived rows)
+            - type: timeline
+              title: "Outreach journal"
+              property: outreach
+              label: "Office"
+              sort: desc
+              groupDisplay: names
+              groupOpenTab: "Outreach"
+              columns:
+                - property: date
+                - property: _source
+                  title: "Contact"
+                - property: type
+                  title: "Contact type"
+                - property: officer
+                - property: description
+              sources:
+                - class: Person
+                  smartFilter: children
+                  property: outreach
+                - class: Activity
+                  smartFilter: children
+                  conditions:
+                    - property: status
+                      type: equalsAny
+                      values: ["Done", "Invoiced", "Paid"]
+                  mapping:
+                    officer: officer
+                  defaults:
+                    type: "Activity"
+                  rowClass: timeline-action-row
+
+        - name: "People"
+          items:
+            - type: table
+              title: "People linked to this organization"
+              source:
+                class: Person
+                smartFilter: children
+              columns:
+                - name: "Name"
+                  propertyName: _fileName
+                  filter: "text"
+                - name: "Role"
+                  propertyName: roles.filter(organization=$current).role
+                  filter: "text"
+
+        - name: "Activities"
+          items:
+            - type: table
+              title: "Activities"
+              source:
+                class: Activity
+                smartFilter: children
+              columns:
+                - name: "Name"
+                  propertyName: _fileName
+                  filter: "text"
+                  sort: true
+                - name: "Status"
+                  propertyName: status
+                  filter: "select"
+                  sort: true
+                - name: "Date"
+                  propertyName: date
+                  filter: "date"
+                  sort: true
+
+        # Only on partner organizations (per-tab conditions): the
+        # elected representatives who also hold a role here
+        - name: "Delegates"
+          conditions:
+            - property: relation
+              type: contains
+              value: partner
+          items:
+            # Created records: delegates only — people whose FIRST role
+            # is elsewhere (their town), not this organization's staff
+            - type: table
+              title: "Delegates"
+              source:
+                class: Person
+                conditions:
+                  - property: roles.organization
+                    type: contains
+                    value: current
+                  - property: roles[0].organization
+                    type: notEquals
+                    value: current
+              columns:
+                - name: "Name"
+                  propertyName: _fileName
+                - name: "Town"
+                  propertyName: roles[0].organization
+                - name: "Role here"
+                  propertyName: roles.filter(organization=$current).role
+
+            # Data entries without a record yet, from leaders.json
+            - type: dataTable
+              title: "Community leaders (data, no record yet)"
+              source:
+                class: Person
+                conditions:
+                  - property: roles.organization
+                    type: contains
+                    value: current
+              columns:
+                - name: "Name"
+                  propertyName: name
+                - name: "Role"
+                  propertyName: title
+                - name: "Town"
+                  propertyName: parent

@@ -1,0 +1,11 @@
+className: "School"
+classIcon: "school"
+extend: Organization
+
+# Inherits place (folder "Orgs"), properties and display from
+# Organization. Only adds its own data source: the schools.json
+# entries appear in the town's "data table" until created.
+
+data:
+  - file: data/schools.json
+    dynamic: false
