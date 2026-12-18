@@ -18,10 +18,7 @@ export class AgentConfirmModal extends Modal {
         contentEl.createEl('p', { text: this.summary });
         contentEl.addClass('crm-agent-confirm');
 
-        const buttonRow = contentEl.createDiv();
-        buttonRow.style.display = 'flex';
-        buttonRow.style.gap = '8px';
-        buttonRow.style.justifyContent = 'flex-end';
+        const buttonRow = contentEl.createDiv('crm-flex-end-row');
 
         const refuse = buttonRow.createEl('button', { text: 'Refuser' });
         refuse.onclick = () => { this.close(); this.onResult(false); };

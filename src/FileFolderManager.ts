@@ -440,7 +440,7 @@ export class FileFolderManager {
         (titleEl as any)._folderNoteListener = listener;
 
         // Add visual hint with cursor
-        (titleEl as HTMLElement).style.cursor = 'pointer';
+        (titleEl as HTMLElement).addClass('crm-folder-note-hint');
         (titleEl as HTMLElement).title = 'Cliquer pour ouvrir la note du dossier';
     }
 

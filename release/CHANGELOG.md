@@ -5,6 +5,23 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-11
+
+### 🏷️ Renamed to "Markdown CRM"
+Display name change only — the plugin id (`obsidian-CRM`) and repository are unchanged, so BRAT installs and settings carry over.
+
+### 💻 Desktop only
+`isDesktopOnly: true`: the optional integrations (Thunderbird bridge, local Ollama) rely on Node.js, unavailable on mobile.
+
+### 🌐 Network usage documented
+README now documents the three opt-in network features (Ollama at your configured URL, DuckDuckGo queries in the AI chat, local Thunderbird bridge). No telemetry.
+
+### 🛠️ Community store compliance
+- No static inline styles: migrated to CSS classes (plugin modals + library display widgets)
+- No `innerHTML` with unsanitized content
+- Diagnostic `console.log` traces removed (library `console.warn` kept)
+- Empty `fundingUrl` removed
+
 ## [1.0.13] - 2026-12-11
 
 ### 🐛 Fixed

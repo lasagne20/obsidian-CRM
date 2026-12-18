@@ -158,7 +158,7 @@ export class SendMailModal extends Modal {
         this.bodyInput.inputEl.rows = 10;
         const bodySetting = new Setting(contentEl).setName('Corps');
         bodySetting.controlEl.appendChild(this.bodyInput.inputEl);
-        this.bodyInput.inputEl.style.width = '100%';
+        this.bodyInput.inputEl.addClass('crm-wide-textarea');
 
         const logSetting = new Setting(contentEl)
             .setName('Logger le suivi')

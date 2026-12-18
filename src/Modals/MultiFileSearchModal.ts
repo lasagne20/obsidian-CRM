@@ -125,7 +125,7 @@ export class MultiFileSearchModal extends FileSearchModal {
                 // Add a check icon if selected
                 const icon = document.createElement("span");
                 setIcon(icon, "circle-check-big");
-                icon.style.marginRight = "4px";
+                icon.addClass('crm-chip-check-icon');
                 el.prepend(icon);
             } else {
                 el.classList.remove("multi-file-search-modal-selected");
@@ -138,7 +138,7 @@ export class MultiFileSearchModal extends FileSearchModal {
                 // Add a check icon if this Create option is chosen
                 const icon = document.createElement("span");
                 setIcon(icon, "circle-check-big");
-                icon.style.marginRight = "4px";
+                icon.addClass('crm-chip-check-icon');
                 el.prepend(icon);
             }
         }

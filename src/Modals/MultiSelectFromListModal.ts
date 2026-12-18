@@ -39,15 +39,9 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         // Create a div to display the hint
         const hintEl = this.containerEl.createDiv("fuzzy-hint");
         hintEl.textContent = this.hint;
-        hintEl.style.padding = "8px 12px";
-        hintEl.style.fontSize = "0.9em";
-        hintEl.style.color = "var(--text-muted)";
 
         // Add selection counter
-        this.counterEl = this.containerEl.createDiv("selection-counter");
-        this.counterEl.style.padding = "4px 12px";
-        this.counterEl.style.fontSize = "0.85em";
-        this.counterEl.style.color = "var(--text-accent)";
+        this.counterEl = this.containerEl.createDiv("crm-selection-counter");
         this.updateCounter();
 
         // Add these divs before the suggestions list
@@ -109,27 +103,14 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         const isSelected = this.selectedItems.has(item);
 
         // Create container for checkbox and text
-        const container = el.createDiv({ cls: 'multi-select-suggestion' });
-        container.style.display = 'flex';
-        container.style.alignItems = 'center';
-        container.style.gap = '8px';
+        const container = el.createDiv({ cls: 'multi-select-suggestion crm-multi-select-suggestion' });
 
         // Add checkbox indicator
-        const checkbox = container.createDiv({ cls: 'multi-select-checkbox' });
-        checkbox.style.width = '16px';
-        checkbox.style.height = '16px';
-        checkbox.style.border = '2px solid var(--text-muted)';
-        checkbox.style.borderRadius = '3px';
-        checkbox.style.display = 'flex';
-        checkbox.style.alignItems = 'center';
-        checkbox.style.justifyContent = 'center';
+        const checkbox = container.createDiv({ cls: 'multi-select-checkbox crm-multi-checkbox' });
 
         if (isSelected) {
-            checkbox.style.backgroundColor = 'var(--interactive-accent)';
-            checkbox.style.borderColor = 'var(--interactive-accent)';
-            checkbox.innerHTML = '✓';
-            checkbox.style.color = 'var(--text-on-accent)';
-            checkbox.style.fontWeight = 'bold';
+            checkbox.addClass('crm-multi-checkbox-checked');
+            checkbox.textContent = '✓';
         }
 
         // Add text
@@ -137,8 +118,7 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         textEl.textContent = this.displayFunc(item);
 
         if (isSelected) {
-            textEl.style.fontWeight = '600';
-            textEl.style.color = 'var(--interactive-accent)';
+            textEl.addClass('crm-multi-text-selected');
         }
     }
 

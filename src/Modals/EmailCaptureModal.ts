@@ -47,8 +47,7 @@ export class EmailCaptureModal extends Modal {
             .setDesc("Collez le contenu brut du ou des mails (citations comprises). Formats reconnus : entêtes From/Date/Subject (Gmail, Thunderbird), citations Gmail FR/EN, messages transférés.");
 
         const textArea = new TextAreaComponent(contentEl);
-        textArea.inputEl.style.width = '100%';
-        textArea.inputEl.style.height = '180px';
+        textArea.inputEl.addClass('crm-wide-textarea', 'crm-tall-textarea');
 
         new Setting(contentEl)
             .addButton((button) => {

@@ -112,6 +112,20 @@ display:
 
 Every record is a plain markdown file with a YAML frontmatter — no lock-in, no database.
 
+## 💻 Desktop only
+
+The plugin runs on desktop only. Optional integrations rely on Node.js and local servers (see below), which are unavailable on mobile.
+
+## 🌐 Network usage
+
+The plugin is offline-first: your records live entirely in your vault. Three optional features make network or local-server calls, all opt-in and user-configured:
+
+- **AI assistance (Ollama)** — calls the Ollama API at the URL you configure (local by default). Nothing is sent anywhere else.
+- **Web search (AI chat)** — the AI chat view can query DuckDuckGo when you ask it to search.
+- **Thunderbird bridge** — an optional local HTTP server (localhost only) that the bundled Thunderbird extension calls to send emails.
+
+No telemetry, no analytics, no remote code.
+
 ## 🛠️ Development
 
 ```bash
