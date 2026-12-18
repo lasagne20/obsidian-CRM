@@ -1,0 +1,36 @@
+# obsidian-CRM — Instructions projet
+
+Obsidian plugin consuming the `markdown-crm` library (repo `lasagne20/Markdown-CRM`).
+Entry point `main.ts` (class `CRM extends Plugin`), settings in `settings.ts`, Obsidian adapter in `src/App.ts`.
+
+## Language conventions (mandatory for every new feature)
+
+- **User-facing strings** (command names, notices/toasts, settings labels, modal titles/buttons/placeholders/tooltips, menus, view titles) ALWAYS go through `src/i18n/`:
+  ```ts
+  import { t } from 'src/i18n';            // from src/**: import { t } from '../i18n';
+  t('area.key')                            // simple
+  t('area.key', { count: 3, name: 'X' })   // with {placeholder} interpolation
+  ```
+  Add the key to BOTH `src/i18n/en.ts` and `src/i18n/fr.ts` — every key must exist in both dictionaries. Key naming: `area.name` in lower camelCase dot notation (`settings.*`, `sendMail.*`, `emailCapture.*`, `aiChat.*`, `ollama.*`, `modals.*`, `menu.*`, ...).
+- **English pluralization**: use distinct `...One` / `...Many` keys when a count is interpolated (see `emailCapture.entriesAddedOne/Many`). Never "entry(ies)".
+- **Language setting**: `settings.language` is `'auto' | 'en' | 'fr'` (default `'auto'`, follows the Obsidian locale). `setLanguage()` is applied in `loadSettings()` and on settings change. Command names refresh on plugin reload.
+- **Code comments**: English only.
+- **AI prompts** (system prompts, tool descriptions, model-facing JSON messages in `AgentService`, `EntityExtractor`, `AIChatView`): English, hardcoded (not translated), ending with an instruction to answer in the language of the user's question. `AgentService.claimsAbsence()` intentionally matches BOTH French and English absence phrasings — extend both when touching it.
+- **Emojis**: none in command names or UI strings.
+- **Command names**: no `CRM:` self-prefix (Obsidian already prefixes with the plugin name), no leading icon.
+
+## Class config resolution
+
+- Default paths for a fresh install: `configPath: "config"`, `templateFolder: "Templates"`. Existing installs keep their `data.json` values.
+- `main.ts` `resolveConfigPath()` normalizes a leading `./` and falls back to `config` when the configured folder does not exist. Both the Vault and `loadClassNamesFromConfig()` (which registers the per-class `Open/Create: <Class>` commands) go through it — keep them in sync.
+
+## Build & test
+
+- `npm run build` (esbuild) produces `main.js` (gitignored; copied to `release/` for release assets). `npx tsc --noEmit` has known pre-existing errors (lib + DOM lib tweaks) — check only that no NEW error appears on edited files.
+- Jest: `npm test` (config `jest.config.js`, `__mocks__/obsidian.ts`).
+- `data.json` (vault runtime settings) is gitignored — never commit.
+- Verify built output with accent-free markers when grepping `main.js` (esbuild escapes `é` as `\xE9`).
+
+## Release
+
+Version bump + changelog + tag + GitHub release: follow the `release` skill (`.vibe/skills/release`), assets from `release/`. BRAT users update from the GitHub releases.

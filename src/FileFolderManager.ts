@@ -1,4 +1,5 @@
 import { App, Menu, TAbstractFile, TFile, TFolder } from 'obsidian';
+import { t } from './i18n';
 
 export interface FolderNoteSettings {
     enabled: boolean;
@@ -48,11 +49,11 @@ export class FileFolderManager {
     /**
      * Setup click handlers for breadcrumbs to open folder notes.
      *
-     * Un seul listener délégué sur document en phase de capture :
-     * Obsidian reconstruit le fil d'Ariane quand le titre de la vue se met
-     * à jour (résolution async), ce qui laissait les handlers posés à la
-     * volée (layout-change + setTimeout) sur des éléments remplacés.
-     * La délégation couvre tous les crumbs, présents et futurs.
+     * A single delegated listener on document in the capture phase:
+     * Obsidian rebuilds the breadcrumb when the view title updates
+     * (async resolution), which left handlers attached on the fly
+     * (layout-change + setTimeout) on replaced elements. Delegation
+     * covers all crumbs, present and future.
      */
     private setupBreadcrumbHandlers() {
         if (this.breadcrumbClickHandler) return;
@@ -76,8 +77,8 @@ export class FileFolderManager {
             this.app.workspace.getLeaf().openFile(note);
         };
 
-        // Phase de capture : Obsidian gère lui-même les clics des crumbs
-        // avant notre handler s'il est en phase de bulle
+        // Capture phase: Obsidian handles the crumb clicks itself before
+        // our handler if it runs in the bubble phase
         document.addEventListener('click', this.breadcrumbClickHandler, true);
     }
 
@@ -112,8 +113,8 @@ export class FileFolderManager {
             }
         }
 
-        // Repli : recherche par nom (le crumb ne correspond pas à un
-        // ancêtre du fichier actif)
+        // Fallback: search by name (the crumb does not match an ancestor
+        // of the active file)
         const folderName = crumb.getAttribute('aria-label') || crumb.textContent?.trim();
         if (!folderName) return null;
 
@@ -648,7 +649,7 @@ export class FileFolderManager {
                 
                 menu.addItem((item) =>
                     item
-                        .setTitle('Créer/Ouvrir la note du dossier')
+                        .setTitle(t('folderNotes.createOrOpen'))
                         .setIcon('folder')
                         .onClick(async () => {
                             const folderNote = this.getFolderNotePath(file as TFolder);
@@ -671,7 +672,7 @@ export class FileFolderManager {
         // Add command to create folder note for existing folder
         plugin.addCommand({
             id: 'create-folder-note',
-            name: 'Créer une note pour ce dossier',
+            name: t('folderNotes.createNote'),
             callback: async () => {
                 const activeFile = this.app.workspace.getActiveFile();
                 if (!activeFile) return;

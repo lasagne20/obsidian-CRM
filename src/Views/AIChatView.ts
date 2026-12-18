@@ -1,11 +1,12 @@
 import { ItemView, MarkdownRenderer, Modal, requestUrl, WorkspaceLeaf } from 'obsidian';
 import type { AgentService, OllamaService } from 'src/Services/IA';
+import { t } from 'src/i18n';
 
 export const VIEW_TYPE_AI_CHAT = 'crm-ai-chat-view';
 
 /**
- * Petit modal de confirmation pour les actions d'écriture de l'agent.
- * Réutilise le pattern AIExtractModal : l'agent propose, l'utilisateur valide.
+ * Small confirmation modal for the agent's write actions.
+ * Reuses the AIExtractModal pattern: the agent proposes, the user validates.
  */
 export class AgentConfirmModal extends Modal {
     constructor(app: any, private summary: string, private onResult: (ok: boolean) => void) {
@@ -14,16 +15,16 @@ export class AgentConfirmModal extends Modal {
 
     onOpen() {
         const { contentEl } = this;
-        contentEl.createEl('h3', { text: 'Action proposée par l\'agent' });
+        contentEl.createEl('h3', { text: t('aiChat.confirmTitle') });
         contentEl.createEl('p', { text: this.summary });
         contentEl.addClass('crm-agent-confirm');
 
         const buttonRow = contentEl.createDiv('crm-flex-end-row');
 
-        const refuse = buttonRow.createEl('button', { text: 'Refuser' });
+        const refuse = buttonRow.createEl('button', { text: t('aiChat.refuse') });
         refuse.onclick = () => { this.close(); this.onResult(false); };
 
-        const accept = buttonRow.createEl('button', { text: 'Appliquer' });
+        const accept = buttonRow.createEl('button', { text: t('aiChat.apply') });
         accept.addClass('mod-cta');
         accept.onclick = () => { this.close(); this.onResult(true); };
     }
@@ -34,9 +35,9 @@ export class AgentConfirmModal extends Modal {
 }
 
 /**
- * Fenêtre de chat IA dans le sidebar droit.
- * Mode agent : le modèle peut appeler les tools du AgentService (recherche
- * en lecture directe ; création/modification derrière une confirmation).
+ * AI chat view in the right sidebar.
+ * Agent mode: the model can call the AgentService tools (direct read
+ * searches; creation/modification behind a confirmation).
  */
 export class AIChatView extends ItemView {
     private agent: AgentService | null = null;
@@ -55,11 +56,11 @@ export class AIChatView extends ItemView {
     }
 
     getViewType() { return VIEW_TYPE_AI_CHAT; }
-    getDisplayText() { return 'Assistant CRM'; }
+    getDisplayText() { return t('aiChat.viewTitle'); }
     getIcon() { return 'bot'; }
 
     /**
-     * Historique partagé entre rechargements de la vue.
+     * History shared across view reloads.
      */
     static persistentHistory: any[] = [];
 
@@ -68,27 +69,27 @@ export class AIChatView extends ItemView {
         contentEl.empty();
         contentEl.addClass('crm-ai-chat');
 
-        // -- Barre d'outils : recherche web (option), réinitialisation du chat
+        // -- Toolbar: web search (optional), chat reset
         const header = contentEl.createDiv({ cls: 'crm-ai-chat-header' });
         this.webBtn = header.createEl('button', { cls: 'crm-ai-chat-header-btn' });
         this.updateWebBtn();
         this.webBtn.onclick = () => this.toggleWeb();
         const resetBtn = header.createEl('button', {
-            text: 'Réinitialiser',
+            text: t('aiChat.reset'),
             cls: 'crm-ai-chat-header-btn crm-ai-chat-reset'
         });
         resetBtn.onclick = () => this.resetChat();
 
-        // -- Zone messages
+        // -- Messages area
         this.messagesEl = contentEl.createDiv({ cls: 'crm-ai-chat-messages' });
 
-        // -- Barre d'entrée
+        // -- Input bar
         const inputRow = contentEl.createDiv({ cls: 'crm-ai-chat-input-row' });
         this.inputEl = inputRow.createEl('textarea', { cls: 'crm-ai-chat-input' });
-        this.inputEl.placeholder = 'Demandez au CRM… (ex: "range les notes non classées")';
+        this.inputEl.placeholder = t('aiChat.placeholder');
         this.inputEl.rows = 3;
 
-        this.sendBtn = inputRow.createEl('button', { text: 'Envoyer', cls: 'crm-ai-chat-send mod-cta' });
+        this.sendBtn = inputRow.createEl('button', { text: t('aiChat.send'), cls: 'crm-ai-chat-send mod-cta' });
         this.sendBtn.onclick = () => {
             if (this.busy) {
                 this.abortController?.abort();
@@ -104,17 +105,17 @@ export class AIChatView extends ItemView {
             }
         });
 
-        // Restaure l'historique persistant
+        // Restore the persistent history
         this.history = AIChatView.persistentHistory;
         if (this.history.length === 0) {
-            this.addMessage('assistant', 'Bonjour ! Je suis l\'assistant CRM. Je peux chercher dans le vault, créer des objets, mettre à jour des propriétés ou reclasser des fichiers — chaque modification vous sera proposée pour validation.');
+            this.addMessage('assistant', t('aiChat.welcome'));
         } else {
             for (const msg of this.history) {
                 if (msg.role === 'user') {
                     this.addMessage('user', msg.content);
                 } else if (msg.role === 'assistant') {
-                    // Rendu markdown + liens cliquables (chemins persistés
-                    // avec la réponse au moment de l'envoi)
+                    // Markdown rendering + clickable links (paths
+                    // persisted with the answer at send time)
                     const bubble = this.addMessage('assistant', '');
                     await this.renderAssistantRich(bubble, msg.content, msg.referenced);
                 }
@@ -134,51 +135,51 @@ export class AIChatView extends ItemView {
 
         const { agent, ollama } = this.getServices();
         if (!agent || !ollama) {
-            this.addMessage('assistant', 'Les services IA ne sont pas initialisés. Activez Ollama dans les réglages du plugin et vérifiez que le serveur tourne.');
+            this.addMessage('assistant', t('aiChat.notInitialized'));
             return;
         }
 
         this.busy = true;
         this.inputEl.value = '';
-        this.sendBtn.textContent = 'Arrêter';
+        this.sendBtn.textContent = t('aiChat.stop');
         this.sendBtn.addClass('crm-ai-chat-stop');
         this.addMessage('user', text);
         this.history.push({ role: 'user', content: text });
 
-        // Bulle de réponse en streaming
+        // Streaming answer bubble
         const bubble = this.addMessage('assistant', '');
         const statusEl = this.addStatus();
         const abortController = new AbortController();
         this.abortController = abortController;
 
         try {
-            // Confirmation utilisateur pour les écritures (mode 'confirm')
+            // User confirmation for writes ('confirm' mode)
             agent.confirmAction = async (action) => {
                 return new Promise<boolean>((resolve) => {
                     new AgentConfirmModal(this.app, action.summary, resolve).open();
                 });
             };
             agent.onAction = (log) => { statusEl.textContent = log; };
-            // L'agent refait un passage après un rappel "cherche d'abord" :
-            // on repart d'une bulle vide pour ne pas afficher la 1re réponse
+            // The agent reruns after a "search first" reminder: start
+            // from an empty bubble so the first answer is not shown
             agent.onRestart = () => { bubble.textContent = ''; };
 
             const systemPrompt =
-                'Tu es l\'assistant CRM d\'un vault Obsidian piloté par le plugin markdown-crm. ' +
-                'TES SEULES SOURCES D\'INFORMATION SONT LES TOOLS : pour toute question sur une personne, un lieu, une institution, une note ou un historique du vault, ' +
-                'tu DOIS appeler l\'outil chercher AVANT de répondre — ne réponds JAMAIS de tête et ne prétends jamais ne pas avoir accès aux données. ' +
-                'STRATÉGIE D\'INVESTIGATION : décompose la question en plusieurs recherches. Pour un rôle ou un poste (ex: "qui est le président de TE38 ?"), cherche à la fois le nom de l\'institution ET les fiches des personnes liées : les postes sont stockés dans les fiches Personne (postes[].poste), pas dans la fiche de l\'institution. ' +
-                'Si un résultat mentionne d\'autres fiches (noms de personnes, institutions, liens [[...]]), fais d\'autres recherches sur ces noms pour en extraire les détails AVANT de conclure. ' +
-                'Si après plusieurs recherches les résultats ne contiennent pas la réponse, dis clairement que l\'information n\'est pas dans le vault — sans JAMAIS renvoyer vers un site web externe ou suggérer de contacter quelqu\'un. ' +
-                'CRÉATION D\'OBJETS : consulte schema_classe d\'abord ; l\'outil creer_objet exige que le parent (lieu, institution) existe dans le vault et soit fourni dans proprietes, sinon la création est refusée — vérifie les parents avec chercher et crée-les d\'abord si besoin. ' +
-                'S\'il manque une information (nom, localisation, type d\'établissement), DEMANDE-la à l\'utilisateur plutôt que de l\'inventer ou de créer une fiche incomplète. ' +
+                'You are the CRM assistant of an Obsidian vault driven by the markdown-crm plugin. ' +
+                'YOUR ONLY SOURCES OF INFORMATION ARE THE TOOLS: for any question about a person, a place, an institution, a note or a history in the vault, ' +
+                'you MUST call the chercher tool BEFORE answering — never answer from memory and never pretend you have no access to the data. ' +
+                'INVESTIGATION STRATEGY: break the question into several searches. For a role or position (e.g. "who is the president of TE38?"), search both the institution name AND the linked people\'s notes: positions are stored in the Personne notes (postes[].poste), not in the institution\'s note. ' +
+                'If a result mentions other notes (person names, institutions, [[...]] links), run further searches on those names to extract their details BEFORE concluding. ' +
+                'If after several searches the results do not contain the answer, state clearly that the information is not in the vault — NEVER point to an external website or suggest contacting anyone. ' +
+                'OBJECT CREATION: consult schema_classe first; the creer_objet tool requires the parent (lieu, institution) to exist in the vault and to be provided in proprietes, otherwise the creation is refused — check parents with chercher and create them first if needed. ' +
+                'If a piece of information is missing (name, location, type of establishment), ASK the user for it instead of inventing it or creating an incomplete note. ' +
                 (this.webEnabled
-                    ? 'La recherche web est ACTIVÉE : tu peux utiliser chercher_web pour compléter des informations manquantes (adresse, site web, type d\'établissement...), puis repropose la création avec les infos trouvées. '
+                    ? 'Web search is ENABLED: you can use chercher_web to complete missing information (address, website, type of establishment...), then offer the creation again with the found information. '
                     : '') +
-                'Intègre les noms des objets du vault naturellement dans ta phrase (nom de fichier exact, sans extension ni chemin) : ils deviennent automatiquement cliquables. Ne mentionne JAMAIS de chemin de fichier, de nom de fichier .md ou de "fiche accessible ici" dans tes réponses — juste le nom. ' +
-                'Toute création ou modification DOIT passer par les tools fournis (creer_objet, maj_propriete, ranger) : ' +
-                'ne demande jamais à l\'utilisateur d\'éditer les fichiers à la main. ' +
-                'Réponds en français, de façon concise.';
+                'Integrate the vault object names naturally into your sentences (exact file name, without extension or path): they automatically become clickable. NEVER mention a file path, a .md file name or a "note accessible here" in your answers — just the name. ' +
+                'Every creation or modification MUST go through the provided tools (creer_objet, maj_propriete, ranger): ' +
+                'never ask the user to edit the files by hand. ' +
+                'Answer concisely, in the language of the user\'s question.';
 
             const messages = [
                 { role: 'system', content: systemPrompt },
@@ -190,11 +191,11 @@ export class AIChatView extends ItemView {
                 this.scrollToBottom();
             }, abortController.signal);
 
-            // runAgentLoop pousse la réponse finale dans messages ; on
-            // synchronise l'historique de la vue (sans le prompt système)
+            // runAgentLoop pushes the final answer into messages; sync
+            // the view history (without the system prompt)
             this.history = messages.slice(1);
-            // Chemins CRM touchés pendant la boucle : wikilinks cliquables
-            // dans la réponse, persistés avec le message pour la restauration
+            // CRM paths touched during the loop: clickable wikilinks in
+            // the answer, persisted with the message for restoration
             const referenced = [...agent.lastReferencedPaths];
             const lastMsg = this.history[this.history.length - 1];
             if (lastMsg && lastMsg.role === 'assistant') {
@@ -202,26 +203,26 @@ export class AIChatView extends ItemView {
             }
             AIChatView.persistentHistory = this.history;
 
-            // Remplace le streaming brut par le rendu markdown + liens
+            // Replace the raw streaming with markdown + links rendering
             await this.renderAssistantRich(bubble, finalText || bubble.textContent || '', referenced);
         } catch (error: any) {
             if (abortController.signal.aborted) {
-                bubble.textContent = 'Interruption.';
-                // Conserver la question dans l'historique, pas la réponse vide
+                bubble.textContent = t('aiChat.aborted');
+                // Keep the question in the history, not the empty answer
             } else {
-                bubble.textContent = `Erreur : ${error.message}`;
+                bubble.textContent = t('aiChat.error', { message: error.message });
             }
         } finally {
             statusEl.remove();
             this.busy = false;
             this.abortController = null;
-            this.sendBtn.textContent = 'Envoyer';
+            this.sendBtn.textContent = t('aiChat.send');
             this.sendBtn.removeClass('crm-ai-chat-stop');
             this.scrollToBottom();
         }
     }
 
-    /** Recherche web : toggle on/off, injecte l'implémentation dans l'agent */
+    /** Web search: toggle on/off, injects the implementation into the agent */
     private toggleWeb(): void {
         this.webEnabled = !this.webEnabled;
         const { agent } = this.getServices();
@@ -232,11 +233,11 @@ export class AIChatView extends ItemView {
     }
 
     private updateWebBtn(): void {
-        this.webBtn.textContent = this.webEnabled ? 'Web : ON' : 'Web : off';
+        this.webBtn.textContent = this.webEnabled ? t('aiChat.webOn') : t('aiChat.webOff');
         this.webBtn.toggleClass('crm-ai-chat-web-on', this.webEnabled);
     }
 
-    /** Vide l'historique de la conversation (persistant inclus) */
+    /** Empty the conversation history (persistent one included) */
     private resetChat(): void {
         if (this.busy) {
             this.abortController?.abort();
@@ -244,16 +245,16 @@ export class AIChatView extends ItemView {
         this.history = [];
         AIChatView.persistentHistory = [];
         this.messagesEl.empty();
-        this.addMessage('assistant', 'Bonjour ! Je suis l\'assistant CRM. Je peux chercher dans le vault, créer des objets, mettre à jour des propriétés ou reclasser des fichiers — chaque modification vous sera proposée pour validation.');
+        this.addMessage('assistant', t('aiChat.welcome'));
     }
 
     /**
-     * Recherche web via DuckDuckGo (HTML, sans clé API). requestUrl d'Obsidian
-     * contourne les restrictions CORS de l'renderer.
+     * Web search via DuckDuckGo (HTML, no API key). Obsidian's requestUrl
+     * bypasses the renderer's CORS restrictions.
      */
     private async duckDuckGoSearch(requete: string): Promise<string> {
         if (!requete) {
-            return JSON.stringify({ error: 'requete manquante' });
+            return JSON.stringify({ error: 'missing query' });
         }
         try {
             const res = await requestUrl({
@@ -279,13 +280,13 @@ export class AIChatView extends ItemView {
                 results.push({ titre: title, url: href });
             }
             if (!results.length) {
-                return JSON.stringify({ resultats: [], total: 0, suggestion: 'Aucun résultat web. Reformule la requête.' });
+                return JSON.stringify({ resultats: [], total: 0, suggestion: 'No web result. Reformulate the query.' });
             }
-            console.log(`[AgentCRM] chercher_web "${requete}" : ${results.length} résultat(s)`);
+            console.log(`[AgentCRM] chercher_web "${requete}": ${results.length} result(s)`);
             return JSON.stringify({ resultats: results, total: results.length });
         } catch (e: any) {
-            console.warn('[AgentCRM] chercher_web a échoué :', e?.message);
-            return JSON.stringify({ error: `Recherche web indisponible : ${e?.message}` });
+            console.warn('[AgentCRM] chercher_web failed:', e?.message);
+            return JSON.stringify({ error: `Web search unavailable: ${e?.message}` });
         }
     }
 
@@ -297,17 +298,18 @@ export class AIChatView extends ItemView {
     }
 
     /**
-     * Rendu enrichi d'une réponse de l'assistant : markdown (gras, listes,
-     * liens) via MarkdownRenderer, avec les noms de fichiers CRM référencés
-     * convertis en wikilinks [[chemin|nom]] — cliquables, ils ouvrent la
-     * fiche dans Obsidian.
+     * Rich rendering of an assistant answer: markdown (bold, lists,
+     * links) via MarkdownRenderer, with referenced CRM file names
+     * converted to clickable [[path|name]] wikilinks — they open the
+     * note in Obsidian.
      */
     private async renderAssistantRich(el: HTMLElement, text: string, paths?: string[]): Promise<void> {
         let md = text || '';
         if (paths?.length) {
             for (const p of paths) {
                 const base = (p.split('/').pop() || '').replace(/\.md$/, '');
-                // Déjà wrappé en wikilink (le modèle en émet parfois) : passer
+                // Already wrapped as a wikilink (the model sometimes
+                // emits them): skip
                 if (!base || md.includes(`[[${p}`)) continue;
                 md = md.split(base).join(`[[${p}|${base}]]`);
             }
@@ -318,16 +320,16 @@ export class AIChatView extends ItemView {
         try {
             await MarkdownRenderer.render(this.app, md, el, '', this);
         } catch (e) {
-            console.warn('[AgentCRM] rendu markdown impossible, affichage brut :', e);
+            console.warn('[AgentCRM] markdown rendering failed, raw display:', e);
             el.textContent = text;
         }
     }
 
     /**
-     * MarkdownRenderer.render hors d'un markdown-preview-view produit des
-     * ancres a.internal-link stylées mais SANS handler de clic (Obsidian ne
-     * cible que ses propres conteneurs). On ouvre donc les liens nous-mêmes :
-     * wikilinks → openLinkText, liens http → navigateur.
+     * MarkdownRenderer.render outside a markdown-preview-view produces
+     * styled a.internal-link anchors WITHOUT a click handler (Obsidian
+     * only targets its own containers). So we open the links ourselves:
+     * wikilinks → openLinkText, http links → browser.
      */
     private attachLinkHandler(el: HTMLElement): void {
         if ((el as any).__crmLinkHandler) return;
@@ -339,7 +341,7 @@ export class AIChatView extends ItemView {
                 const href = anchor.getAttribute('data-href') || anchor.getAttribute('href');
                 if (href) {
                     evt.preventDefault();
-                    // openLinkText vit sur workspace (pas sur app)
+                    // openLinkText lives on workspace (not on app)
                     this.app.workspace.openLinkText(href, '', false);
                 }
             } else {

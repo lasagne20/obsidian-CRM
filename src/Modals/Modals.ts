@@ -2,6 +2,7 @@ import { App, TFile } from 'obsidian';
 import { Vault } from 'markdown-crm';
 import { ObsidianApp } from '../App';
 import { FileSearchModal } from './FileSearchModal';
+import { t } from '../i18n';
 
 /**
  * Helper class for class file modals and suggesters
@@ -31,10 +32,10 @@ export class ClassFileModals {
      * @param options - Optional filter and hint options
      */
     /**
-     * Résout la personnalisation du modal de recherche (chips, tri, titre)
-     * depuis la première classe qui définit une section `search`, ainsi
-     * que les icônes de classe. Réutilisable par tous les pickers
-     * (FileProperty, MultiFileProperty) pour une barre uniforme.
+     * Resolve the search modal customization (chips, sort, title) from the
+     * first class that defines a `search` section, plus the class icons.
+     * Reusable by all pickers (FileProperty, MultiFileProperty) for a
+     * uniform bar.
      */
     async resolveSearchModalData(classNames: string[]): Promise<{ searchConfig: any; classIcons: Record<string, string> }> {
         let searchConfig: any = null;
@@ -148,7 +149,7 @@ export class ClassFileModals {
             this.showClassFileSuggester(expandedClassNames, ClassConstructor, dataItems, classIcons, onFileSelected, options, searchConfig);
         } catch (error) {
             console.error(`Error opening file suggester for ${classNames.join(', ')}:`, error);
-            this.obsidianApp.sendNotice(`Erreur lors de l'ouverture du suggester pour ${classNames.join(', ')}`);
+            this.obsidianApp.sendNotice(t('modals.openSuggesterError', { classes: classNames.join(', ') }));
         }
     }
 
@@ -201,7 +202,10 @@ export class ClassFileModals {
                                 if (instance) {
                                     createdFile = instance.getFile();
                                     const filePath = createdFile.getPath ? createdFile.getPath() : createdFile.path;
-                                    this.obsidianApp.sendNotice(`${className} créé: ${dataItem.title || dataItem.nom || name}`);
+                                    this.obsidianApp.sendNotice(t('modals.created', {
+                                        className,
+                                        name: dataItem.title || dataItem.nom || name
+                                    }));
                                     
                                     // Call callback with created file
                                     if (onFileSelected) {
@@ -227,7 +231,10 @@ export class ClassFileModals {
                     } catch (error) {
                         const errorClassName = dataItem?._className || classNames[0];
                         console.error(`Error creating ${errorClassName}:`, error);
-                        this.obsidianApp.sendNotice(`Erreur lors de la création de ${errorClassName}: ${(error as Error).message}`);
+                        this.obsidianApp.sendNotice(t('modals.createError', {
+                            className: errorClassName,
+                            message: (error as Error).message
+                        }));
                     }
                 } else if (result instanceof TFile) {
                     
@@ -241,7 +248,7 @@ export class ClassFileModals {
             },
             classNames, // Filter by these classes
             {
-                hint: options?.hint || `Rechercher ou créer: ${classNames.join(', ')}...`,
+                hint: options?.hint || t('modals.searchOrCreate', { classes: classNames.join(', ') }),
                 optionalFilter: options?.validationFunction,
                 dataItems: dataItems, // Pass data items to modal
                 classIcons: classIcons, // Pass class icons to modal
@@ -251,9 +258,9 @@ export class ClassFileModals {
 
         // Property values must be ready before the first render, otherwise
         // chips are skipped and the config sort never applies
-        // Idem pour la liste filtrée : getItems() synchrone ignore
-        // optionalFilter — sans l'attente, la modale s'ouvre sur la
-        // liste complète non filtrée ($entry, etc.)
+        // Same for the filtered list: the synchronous getItems() ignores
+        // optionalFilter — without the wait, the modal opens on the
+        // complete unfiltered list ($entry, etc.)
         await modal.preloadItems();
         await modal.preloadSearchValues();
         modal.open();

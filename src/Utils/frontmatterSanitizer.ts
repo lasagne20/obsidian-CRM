@@ -1,15 +1,15 @@
 /**
- * Sanitisation des valeurs écrites dans un frontmatter Obsidian.
+ * Sanitization of the values written to an Obsidian frontmatter.
  *
- * Le sérialiseur YAML d'Obsidian (processFrontMatter) n'échappe pas les
- * retours chariot : une valeur contenant \r est écrite telle quelle, la
- * quote est "coupée" sur deux lignes et le YAML devient invalide — le
- * metadataCache ne parse plus rien, le fichier perd toutes ses
- * propriétés. Un LF seul est en revanche sérialisé en scalaire multi-ligne
- * valide.
+ * Obsidian's YAML serializer (processFrontMatter) does not escape
+ * carriage returns: a value containing \r is written as is, the quote
+ * gets "cut" across two lines and the YAML becomes invalid — the
+ * metadataCache parses nothing anymore, the file loses all its
+ * properties. A lone LF, on the other hand, is serialized as a valid
+ * multi-line scalar.
  *
- * On normalise donc CRLF et CR en LF, et on retire les autres caractères
- * de contrôle interdits par YAML (hors LF et TAB).
+ * So we normalize CRLF and CR to LF, and strip the other control
+ * characters forbidden by YAML (except LF and TAB).
  */
 const CONTROL_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 
@@ -37,9 +37,9 @@ export function sanitizeFrontmatterValue(value: any): any {
 }
 
 /**
- * Nettoie en place toutes les valeurs d'un frontmatter : celles de la
- * mise à jour ET celles déjà présentes (une valeur CR préexistante serait
- * réécrite telle quelle par la même opération de sérialisation).
+ * Clean in place all the values of a frontmatter: those of the update
+ * AND those already present (a preexisting CR value would be rewritten
+ * as is by the same serialization operation).
  */
 export function sanitizeFrontmatter(frontmatter: Record<string, any>): Record<string, any> {
     return sanitizeFrontmatterValue(frontmatter);

@@ -1,28 +1,28 @@
 /**
- * ThunderbirdBridge : petit serveur HTTP local (127.0.0.1:4590) qui sert
- * de pont entre le plugin Obsidian CRM et l'extension Thunderbird
- * "Obsidian CRM Bridge" (v1.1+, protocole requête/réponse).
+ * ThunderbirdBridge: small local HTTP server (127.0.0.1:4590) acting as
+ * a bridge between the Obsidian CRM plugin and the Thunderbird
+ * extension "Obsidian CRM Bridge" (v1.1+, request/response protocol).
  *
- * - enqueue(cmd) : commande d'envoi { to, subject, body, messageId? }.
- *   messageId = message Thunderbird auquel répondre (fil choisi dans le
- *   modal) ; absent = nouveau fil.
- * - requestHistory(adresse) : Promise vers les derniers mails échangés
- *   avec l'adresse. L'extension reçoit la requête au poll et renvoie le
- *   résultat via POST /result ; null si elle ne répond pas (extension
- *   absente, Thunderbird fermé).
+ * - enqueue(cmd): send command { to, subject, body, messageId? }.
+ *   messageId = Thunderbird message to reply to (thread chosen in the
+ *   modal); absent = new thread.
+ * - requestHistory(address): Promise for the latest emails exchanged
+ *   with the address. The extension receives the request on poll and
+ *   returns the result via POST /result; null when it does not answer
+ *   (extension missing, Thunderbird closed).
  *
- * Le module http de Node est accessible dans le renderer Obsidian
- * (nodeIntegration) ; esbuild le laisse en externe (builtins).
+ * Node's http module is reachable in the Obsidian renderer
+ * (nodeIntegration); esbuild leaves it external (builtins).
  */
 
 declare function require(id: string): any;
 
 export interface MailCommand {
-    /** Destinataire(s) : adresse unique ou liste pour un envoi groupé */
+    /** Recipient(s): single address, or list for a group send */
     to: string | string[];
     subject: string;
     body: string;
-    /** Message Thunderbird auquel répondre ; absent = nouveau fil */
+    /** Thunderbird message to reply to; absent = new thread */
     messageId?: number;
 }
 
@@ -94,33 +94,33 @@ export class ThunderbirdBridge {
             this.server.on('error', (err: any) => {
                 this.server = null;
                 if (err && err.code === 'EADDRINUSE') {
-                    // Rechargement de Obsidian (Ctrl+R) : onunload n'est
-                    // PAS appelé, l'ancien serveur peut rester collé au
-                    // port. On retente tant qu'il n'est pas libéré.
+                    // Obsidian reload (Ctrl+R): onunload is NOT called,
+                    // the old server can stay stuck on the port.
+                    // Retry until it is released.
                     console.error(
-                        `ThunderbirdBridge: port ${ThunderbirdBridge.PORT} occupé ` +
-                        '(rechargement de Obsidian ?), nouvel essai dans 10 s'
+                        `ThunderbirdBridge: port ${ThunderbirdBridge.PORT} busy ` +
+                        '(Obsidian reload?), retrying in 10 s'
                     );
                     setTimeout(() => this.start(), 10000);
                 } else {
-                    console.error('ThunderbirdBridge: serveur local indisponible', err);
+                    console.error('ThunderbirdBridge: local server unavailable', err);
                 }
             });
             this.server.listen(ThunderbirdBridge.PORT, '127.0.0.1');
         } catch (err) {
-            console.error('ThunderbirdBridge: impossible de démarrer le pont HTTP', err);
+            console.error('ThunderbirdBridge: could not start the HTTP bridge', err);
         }
     }
 
-    /** Commande d'envoi en attente pour l'extension Thunderbird. */
+    /** Send command pending for the Thunderbird extension. */
     enqueue(cmd: MailCommand): void {
         this.sendCommands.push(cmd);
     }
 
     /**
-     * Derniers mails échangés avec l'adresse (reçus ET envoyés), via
-     * l'extension Thunderbird. null = pas de réponse à temps : le
-     * modal doit replier sur mailto.
+     * Latest emails exchanged with the address (received AND sent), via
+     * the Thunderbird extension. null = no answer in time: the modal
+     * must fall back to mailto.
      */
     requestHistory(address: string, timeoutMs: number = 5000): Promise<MailThread[] | null> {
         const requestId = `req-${Date.now()}-${++this.requestCounter}`;
@@ -137,7 +137,7 @@ export class ThunderbirdBridge {
         });
     }
 
-    /** POST /result : l'extension renvoie le résultat d'une requête. */
+    /** POST /result: the extension returns a request's result. */
     private handleResult(req: any, res: any): void {
         let raw = '';
         req.on('data', (chunk: any) => { raw += chunk; });
@@ -150,7 +150,7 @@ export class ThunderbirdBridge {
                     resolve(Array.isArray(payload.threads) ? payload.threads : []);
                 }
             } catch (err) {
-                console.error('ThunderbirdBridge: résultat illisible', err);
+                console.error('ThunderbirdBridge: unreadable result', err);
             }
             res.writeHead(200, {
                 'Content-Type': 'application/json',
@@ -163,7 +163,7 @@ export class ThunderbirdBridge {
     stop(): void {
         try {
             this.server?.close?.();
-        } catch { /* déjà fermé */ }
+        } catch { /* already closed */ }
         this.server = null;
         this.sendCommands = [];
         this.historyRequests = [];

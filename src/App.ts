@@ -86,10 +86,11 @@ export class ObsidianApp implements IApp {
         const abstractFile = this.app.vault.getAbstractFileByPath(file.path);
         if (abstractFile instanceof TFile || abstractFile instanceof TFolder) {
             try {
-                // force: true est OBLIGATOIRE pour les dossiers — Obsidian
-                // refuse vault.delete(TFolder) sans force, même vide
-                // (SystemError "rm returned EISDIR"). La lib ne supprime que
-                // des dossiers vides ou déjà fusionnés, forcer est sans risque.
+                // force: true is MANDATORY for folders — Obsidian refuses
+                // vault.delete(TFolder) without force, even empty
+                // (SystemError "rm returned EISDIR"). The library only
+                // deletes empty or already-merged folders, so forcing is
+                // risk-free.
                 await this.app.vault.delete(abstractFile, true);
             } catch (error) {
                 console.error(`Error deleting ${file.path}:`, error);
@@ -110,16 +111,16 @@ export class ObsidianApp implements IApp {
         
         try {
             if (abstractFile instanceof TFolder) {
-                // Pour les dossiers, vérifier s'il est non vide
+                // For folders, check whether it is not empty
                 const children = abstractFile.children;
-                
+
                 if (children.length > 0) {
                 }
-                
-                // Obsidian peut gérer le déplacement de dossiers non vides avec rename
+
+                // Obsidian can handle moving non-empty folders with rename
                 await this.app.vault.rename(abstractFile, newPath);
-                
-                // Vérifier que le déplacement a fonctionné
+
+                // Check that the move worked
                 const movedFolder = this.app.vault.getAbstractFileByPath(newPath);
                 if (!movedFolder) {
                     throw new Error(`Failed to move folder: destination not found at ${newPath}`);
@@ -149,12 +150,12 @@ export class ObsidianApp implements IApp {
             if (folder && !file.path.startsWith(folder.path)) {
                 continue;
             }
-            // Conversion superficielle : ce scan parcourt tout le vault à
-            // chaque rendu de page (~2600 fichiers) — pas de chaîne parents
-            // ni de collecte récursive des enfants ici. Les consommateurs
-            // (computeListFiles, getFromLink, findChildren) n'utilisent que
-            // path/name/basename/extension ; les dossiers profonds restent
-            // disponibles via getFile()/getFolder().
+            // Shallow conversion: this scan walks the whole vault on every
+            // page render (~2600 files) — no parent chain and no recursive
+            // child collection here. The consumers (computeListFiles,
+            // getFromLink, findChildren) only use path/name/basename/
+            // extension; deep folders stay reachable via getFile()/
+            // getFolder().
             classFiles.push(this.toIFile(file, false));
         }
 
@@ -178,11 +179,11 @@ export class ObsidianApp implements IApp {
         if (abstractFile instanceof TFile) {
             return this.toIFile(abstractFile);
         }
-        // Contrat IApp : getFile doit renvoyer les DOSSIERS aussi. La lib
-        // teste `'children' in résultat` (updateParentFolder : déplacement
-        // d'un dossier dédié, destination existante...) ; renvoyer null
-        // pour un dossier faisait silencieusement sauter tout le
-        // déplacement ("Rafraîchir l'objet" ne bougeait rien).
+        // IApp contract: getFile must return FOLDERS too. The library
+        // tests `'children' in result` (updateParentFolder: dedicated
+        // folder move, existing destination...); returning null for a
+        // folder silently skipped the whole move ("Refresh record" moved
+        // nothing).
         if (abstractFile instanceof TFolder) {
             return this.toIFolder(abstractFile);
         }
@@ -239,10 +240,11 @@ export class ObsidianApp implements IApp {
         return abstractFile instanceof TFile;
     }
 
-    // Diagnostic "frontmatter illisible" : un cachedRead par chemin et par
-    // session. Sans mémo, chaque rendu d'une page avec enfants (findChildren
-    // sonde getMetadata sur tout le vault) relisait chaque fichier sans
-    // frontmatter — I/O disque au premier accès et flood de warnings.
+    // "Unreadable frontmatter" diagnostic: one cachedRead per path and per
+    // session. Without the memo, every render of a page with children
+    // (findChildren probes getMetadata on the whole vault) re-read each
+    // file without frontmatter — disk I/O on first access and a flood of
+    // warnings.
     private frontmatterDiagnosticDone = new Set<string>();
 
     async getMetadata(file: IFile): Promise<any> {
@@ -262,8 +264,8 @@ export class ObsidianApp implements IApp {
                     const content = await this.app.vault.cachedRead(tfile);
                     if (content.startsWith('---')) {
                         console.warn(
-                            `Frontmatter illisible (YAML invalide) : ${file.path}` +
-                            ` — vérifier les retours chariot (\\r) dans les valeurs`
+                            `Unreadable frontmatter (invalid YAML): ${file.path}` +
+                            ` — check the carriage returns (\\r) in the values`
                         );
                     }
                 } catch (error) {
@@ -539,13 +541,13 @@ export class ObsidianApp implements IApp {
             const filePath = url.split('#')[0];
             const file = this.app.vault.getAbstractFileByPath(filePath);
             if (file instanceof TFile) {
-                // newTab (clic molette ou Ctrl/Cmd+clic sur un lien CRM) :
-                // getLeaf('tab') ouvre un nouvel onglet, getLeaf(false)
-                // réutilise l'onglet actif
+                // newTab (middle-click or Ctrl/Cmd+click on a CRM link):
+                // getLeaf('tab') opens a new tab, getLeaf(false) reuses
+                // the active tab
                 const leaf = this.app.workspace.getLeaf(newTab ? 'tab' : false);
                 await leaf.openFile(file);
-                // options.tab (ex: clic sur un contact d'un envoi groupé) :
-                // activer l'onglet nommé du display de la fiche ouverte.
+                // options.tab (e.g. clicking a contact of a group send):
+                // activate the named tab of the opened note's display.
                 if (options?.tab) {
                     this.activateTabInLeaf(leaf, options.tab, file.path);
                 }
@@ -556,25 +558,25 @@ export class ObsidianApp implements IApp {
     }
 
     /**
-     * Active l'onglet nommé (bouton .tab-header) du display rendu dans
-     * la leaf ouverte. Le display est asynchrone ET peut être re-rendu
-     * plusieurs fois juste après l'ouverture (active-leaf-change, puis
-     * refresh du vault) : chaque re-render remplace le DOM et repart
-     * sur le premier onglet, ce qui annulait le clic unique initial.
-     * On ré-affirme donc l'onglet à intervalles réguliers jusqu'à ce
-     * qu'il reste actif de façon stable (~1s sans retombée), et on
-     * s'arrête si la leaf n'affiche plus le fichier ouvert.
+     * Activate the named tab (.tab-header button) of the display rendered
+     * in the opened leaf. The display is async AND can be re-rendered
+     * several times right after opening (active-leaf-change, then vault
+     * refresh): each re-render replaces the DOM and starts over from
+     * the first tab, which cancelled the initial single click. So we
+     * re-assert the tab at regular intervals until it stays active in a
+     * stable way (~1s without falling back), and we stop when the leaf
+     * no longer shows the opened file.
      */
     private activateTabInLeaf(leaf: any, tabName: string, openedPath?: string): void {
         const intervalMs = 100;
         const maxAttempts = 80;      // ~8s max
-        const stableNeeded = 10;     // ~1s sans retombée = re-rendus terminés
+        const stableNeeded = 10;     // ~1s without falling back = re-renders done
         let attempts = 0;
         let stable = 0;
         const timer = setInterval(() => {
             attempts++;
             const view = leaf?.view;
-            // La leaf a changé de fichier (navigation manuelle) : abandon
+            // The leaf switched to another file (manual navigation): give up
             if (openedPath && view?.file?.path && view.file.path !== openedPath) {
                 clearInterval(timer);
                 return;
@@ -665,9 +667,9 @@ export class ObsidianApp implements IApp {
 
     async selectMultipleFile(vault: any, classes: string[], options: any): Promise<(IFile | undefined)[]> {
         return new Promise(async (resolve) => {
-            // Même barre de recherche que le suggesteur des fiches :
-            // chips, recherche secondaire et tri de la section `search`
-            // de la classe — uniformité FileProperty / MultiFileProperty
+            // Same search bar as the note suggester: chips, secondary
+            // search and sort from the class's `search` section —
+            // uniformity across FileProperty / MultiFileProperty
             const { ClassFileModals } = await import('./Modals/Modals');
             const classFileModals = new ClassFileModals(
                 this.app,
@@ -741,10 +743,10 @@ export class ObsidianApp implements IApp {
                     searchConfig: searchConfig
                 }
             );
-            // Attendre la liste FILTRÉE et les valeurs de chips avant
-            // l'ouverture : getItems() synchrone ignore optionalFilter et
-            // le premier rendu cacherait des textes de recherche sans
-            // les valeurs (voir preloadSearchValues)
+            // Wait for the FILTERED list and the chip values before
+            // opening: the synchronous getItems() ignores optionalFilter
+            // and the first render would miss search texts without the
+            // values (see preloadSearchValues)
             await modal.preloadItems();
             await modal.preloadSearchValues();
             modal.open();

@@ -1,7 +1,7 @@
 import { Vault } from 'markdown-crm';
 
 /**
- * Définition d'un tool exposé au modèle (format Ollama/OpenAI)
+ * Definition of a tool exposed to the model (Ollama/OpenAI format)
  */
 export interface AgentTool {
     name: string;
@@ -14,18 +14,18 @@ export interface AgentTool {
 }
 
 /**
- * Mode d'application des actions d'écriture :
- * - 'confirm' : chaque écriture demande une confirmation à l'utilisateur
- * - 'auto'    : l'agent écrit directement (confiance accordée)
+ * How write actions are applied:
+ * - 'confirm': every write asks the user for confirmation
+ * - 'auto'   : the agent writes directly (trust granted)
  */
 export type WriteMode = 'confirm' | 'auto';
 
 /**
- * Arguments d'un tool_call : Ollama renvoie une chaîne JSON (accumulée en
- * streaming) ou un objet (non-streaming). L'API /api/chat REJETTE avec HTTP
- * 400 "Value looks like object, but can't find closing '}' symbol" tout
- * historique où function.arguments est une chaîne : les arguments doivent
- * toujours être renvoyés comme objet.
+ * Tool_call arguments: Ollama returns a JSON string (accumulated while
+ * streaming) or an object (non-streaming). The /api/chat API REJECTS
+ * with HTTP 400 "Value looks like object, but can't find closing '}'
+ * symbol" any history where function.arguments is a string: arguments
+ * must always be sent back as an object.
  */
 function parseToolArgs(raw: any): any {
     if (!raw) return {};
@@ -34,15 +34,16 @@ function parseToolArgs(raw: any): any {
         const parsed = JSON.parse(raw);
         return (parsed && typeof parsed === 'object') ? parsed : {};
     } catch {
-        // Arguments tronqués/malformés : objet vide plutôt que 400 au tour suivant
-        console.warn('[AgentCRM] arguments de tool_call illisibles (JSON invalide), remplacés par {} :', raw);
+        // Truncated/malformed arguments: empty object rather than a 400
+        // on the next turn
+        console.warn('[AgentCRM] unreadable tool_call arguments (invalid JSON), replaced with {}:', raw);
         return {};
     }
 }
 
 /**
- * tool_calls normalisés pour l'historique renvoyé à Ollama :
- * arguments convertis en objet, fragments de streaming consolidés.
+ * tool_calls normalized for the history sent back to Ollama:
+ * arguments converted to an object, streaming fragments consolidated.
  */
 function normalizeToolCalls(toolCalls: any[]): any[] {
     return (toolCalls || []).map((tc: any) => ({
@@ -56,10 +57,9 @@ function normalizeToolCalls(toolCalls: any[]): any[] {
 }
 
 /**
- * Assainit un historique en place : les messages assistant dont les
- * tool_calls ont des arguments en chaîne (sessions précédentes du chat,
- * réponses non-streaming) sont convertis en objet pour que la requête
- * suivante ne soit pas rejetée par Ollama.
+ * Sanitize a history in place: assistant messages whose tool_calls have
+ * string arguments (previous chat sessions, non-streaming answers) are
+ * converted to objects so the next request is not rejected by Ollama.
  */
 function sanitizeMessagesInPlace(messages: any[]): void {
     for (const m of messages) {
@@ -70,43 +70,44 @@ function sanitizeMessagesInPlace(messages: any[]): void {
 }
 
 /**
- * Agent conversationnel branché sur l'API markdown-crm.
+ * Conversational agent wired to the markdown-crm API.
  *
- * Cohérence des classes garantie : toutes les écritures passent par
- * vault.createFile / classe.updatePropertyValue / classe.update, donc les
- * processes (renommage, placement de dossier, defaultValue...) s'exécutent
- * normalement. Le modèle ne touche JAMAIS les fichiers en direct.
+ * Class consistency guaranteed: every write goes through
+ * vault.createFile / classe.updatePropertyValue / classe.update, so the
+ * processes (renaming, folder placement, defaultValue...) run normally.
+ * The model NEVER touches the files directly.
  */
 export class AgentService {
     private vault: Vault;
     private classNames: string[];
     private writeMode: WriteMode = 'confirm';
-    /** Exiger au moins une recherche (tool) avant toute réponse (défaut : oui) */
+    /** Require at least one search (tool) before any answer (default: yes) */
     private requireToolFirst = true;
 
-    /** Callback optionnel : l'hôte confirme une action d'écriture (true = exécuter) */
+    /** Optional callback: the host confirms a write action (true = execute) */
     public confirmAction?: (action: { tool: string; summary: string; args: any }) => Promise<boolean>;
 
-    /** Callback optionnel : trace des actions exécutées (affichage UI) */
+    /** Optional callback: trace of executed actions (UI display) */
     public onAction?: (log: string) => void;
 
-    /** Callback optionnel : la bulle de réponse doit être réinitialisée
-     *  (l'agent refait un passage après un rappel "cherche d'abord") */
+    /** Optional callback: the answer bubble must be reset
+     *  (the agent reruns after a "search first" reminder) */
     public onRestart?: () => void;
 
     /**
-     * Chemins des fichiers CRM touchés pendant le dernier runAgentLoop
-     * (résultats de chercher, cibles de maj_propriete/ranger/creer_objet).
-     * L'hôte (AIChatView) s'en sert pour transformer les noms cités dans la
-     * réponse finale en liens cliquables vers les fichiers.
+     * Paths of the CRM files touched during the last runAgentLoop
+     * (chercher results, maj_propriete/ranger/creer_objet targets).
+     * The host (AIChatView) uses them to turn names cited in the final
+     * answer into clickable links to the files.
      */
     public lastReferencedPaths: string[] = [];
 
     /**
-     * Recherche web optionnelle : si fournie (activée dans le chat), le tool
-     * chercher_web est exposé au modèle pour compléter les infos manquantes
-     * (adresse, site, type d'établissement...). Injectée par l'hôte pour
-     * éviter toute dépendance directe à l'API Obsidian ici.
+     * Optional web search: when provided (enabled in the chat), the
+     * chercher_web tool is exposed to the model to complete missing
+     * information (address, website, type of establishment...).
+     * Injected by the host to avoid a direct dependency on the Obsidian
+     * API here.
      */
     public webSearch?: (requete: string) => Promise<string>;
 
@@ -124,72 +125,72 @@ export class AgentService {
     }
 
     /**
-     * Définitions des tools au format Ollama (schéma injecté au modèle)
+     * Tool definitions in the Ollama format (schema injected into the model)
      */
     getTools(): AgentTool[] {
         const tools: AgentTool[] = [
             {
                 name: 'lister_classes',
-                description: 'Liste les classes CRM disponibles dans le vault.',
+                description: 'Lists the CRM classes available in the vault.',
                 parameters: { type: 'object', properties: {} }
             },
             {
                 name: 'schema_classe',
-                description: 'Retourne le schéma d\'une classe (propriétés, types, options autorisées) pour créer ou modifier un objet valide.',
+                description: "Returns a class's schema (properties, types, allowed options) to create or modify a valid object.",
                 parameters: {
                     type: 'object',
                     properties: {
-                        classe: { type: 'string', description: 'Nom de la classe (ex: Personne)' }
+                        classe: { type: 'string', description: 'Name of the class (e.g. Personne)' }
                     },
                     required: ['classe']
                 }
             },
             {
                 name: 'chercher',
-                description: 'Recherche des fichiers du vault par mot-clé (nom de fichier, propriétés de métadonnées). Retourne chemin + métadonnées.',
+                description: 'Searches vault files by keyword (file name, metadata properties). Returns path + metadata.',
                 parameters: {
                     type: 'object',
                     properties: {
-                        requete: { type: 'string', description: 'Mot-clé recherché' },
-                        classe: { type: 'string', description: 'Filtrer sur une classe CRM (optionnel)' },
-                        limite: { type: 'number', description: 'Nombre max de résultats (défaut 20)' }
+                        requete: { type: 'string', description: 'Keyword to search for' },
+                        classe: { type: 'string', description: 'Filter on a CRM class (optional)' },
+                        limite: { type: 'number', description: 'Max number of results (default 20)' }
                     },
                     required: ['requete']
                 }
             },
             {
                 name: 'creer_objet',
-                description: 'Crée un nouvel objet CRM (fichier avec frontmatter de classe, processes onCreate : renommage, placement de dossier). Demande le schema_classe avant pour des propriétés valides.',
+                description: 'Creates a new CRM object (file with class frontmatter, onCreate processes: renaming, folder placement). Ask for schema_classe first to get valid properties.',
                 parameters: {
                     type: 'object',
                     properties: {
-                        classe: { type: 'string', description: 'Nom de la classe' },
-                        nom: { type: 'string', description: 'Nom du fichier à créer' },
-                        proprietes: { type: 'object', description: 'Propriétés initiales {nom: valeur}' }
+                        classe: { type: 'string', description: 'Name of the class' },
+                        nom: { type: 'string', description: 'Name of the file to create' },
+                        proprietes: { type: 'object', description: 'Initial properties {name: value}' }
                     },
                     required: ['classe', 'nom']
                 }
             },
             {
                 name: 'maj_propriete',
-                description: 'Met à jour la valeur d\'une propriété d\'un objet CRM existant (déclenche les processes onPropertyChange).',
+                description: "Updates the value of a property of an existing CRM object (triggers the onPropertyChange processes).",
                 parameters: {
                     type: 'object',
                     properties: {
-                        chemin: { type: 'string', description: 'Chemin du fichier dans le vault' },
-                        propriete: { type: 'string', description: 'Nom de la propriété' },
-                        valeur: { type: 'string', description: 'Nouvelle valeur' }
+                        chemin: { type: 'string', description: 'Path of the file in the vault' },
+                        propriete: { type: 'string', description: 'Name of the property' },
+                        valeur: { type: 'string', description: 'New value' }
                     },
                     required: ['chemin', 'propriete', 'valeur']
                 }
             },
             {
                 name: 'ranger',
-                description: 'Recalcule le rangement d\'un objet CRM : renommage selon les processes, placement dans le dossier de son parent ("Rafraîchir l\'objet").',
+                description: 'Recalculates the filing of a CRM object: renaming per the processes, placement in its parent\u2019s folder ("Refresh record").',
                 parameters: {
                     type: 'object',
                     properties: {
-                        chemin: { type: 'string', description: 'Chemin du fichier dans le vault' }
+                        chemin: { type: 'string', description: 'Path of the file in the vault' }
                     },
                     required: ['chemin']
                 }
@@ -198,11 +199,11 @@ export class AgentService {
         if (this.webSearch) {
             tools.push({
                 name: 'chercher_web',
-                description: 'Recherche sur le web (titre + URL des résultats). À utiliser pour compléter des informations manquantes du vault : adresse, site web, type d\'établissement, actualités...',
+                description: 'Searches the web (title + URL of the results). Use it to complete missing vault information: address, website, type of establishment, news...',
                 parameters: {
                     type: 'object',
                     properties: {
-                        requete: { type: 'string', description: 'Requête de recherche web' }
+                        requete: { type: 'string', description: 'Web search query' }
                     },
                     required: ['requete']
                 }
@@ -212,8 +213,8 @@ export class AgentService {
     }
 
     /**
-     * Exécute un tool appelé par le modèle. Retourne une chaîne (contenu du
-     * message role:tool renvoyé au modèle).
+     * Execute a tool called by the model. Returns a string (content of
+     * the role:tool message sent back to the model).
      */
     async executeTool(name: string, args: any): Promise<string> {
         this.onAction?.(`${name}(${JSON.stringify(args).slice(0, 120)})`);
@@ -238,38 +239,38 @@ export class AgentService {
 
             case 'chercher_web':
                 if (!this.webSearch) {
-                    return JSON.stringify({ error: 'Recherche web désactivée.' });
+                    return JSON.stringify({ error: 'Web search disabled.' });
                 }
                 try {
                     return await this.webSearch(args.requete);
                 } catch (e: any) {
-                    return JSON.stringify({ error: `Recherche web indisponible : ${e?.message}` });
+                    return JSON.stringify({ error: `Web search unavailable: ${e?.message}` });
                 }
 
             default:
-                // Tool inconnu ou nom vide (function calling dégradé) : lister
-                // les tools et leurs arguments attendus pour que le modèle
-                // puisse se corriger au tour suivant au lieu de s'entêter
+                // Unknown tool or empty name (degraded function calling):
+                // list the tools and their expected arguments so the model
+                // can correct itself on the next turn instead of insisting
                 return JSON.stringify({
-                    error: `Tool inconnu ou nom manquant: "${name}". Tools disponibles : ` +
+                    error: `Unknown tool or missing name: "${name}". Available tools: ` +
                         this.getTools()
                             .map((t) => `${t.name}(${(t.parameters.required || Object.keys(t.parameters.properties)).join(', ')})`)
                             .join(' ; ') +
-                        '. Utilise exactement ces noms et arguments.'
+                        '. Use exactly these names and arguments.'
                 });
         }
     }
 
-    // ---------- Implémentations des tools ----------
+    // ---------- Tool implementations ----------
 
     private async toolSchemaClasse(className: string): Promise<string> {
         try {
             const factory = (this.vault as any).getDynamicClassFactory?.();
             const config = await factory?.getClassConfig?.(className);
             if (!config) {
-                return JSON.stringify({ error: `Classe inconnue: ${className}. Utilise lister_classes.` });
+                return JSON.stringify({ error: `Unknown class: ${className}. Use lister_classes.` });
             }
-            // Schéma simplifié : nom, type, options, classes liées
+            // Simplified schema: name, type, options, linked classes
             const schema: any = { className, properties: {} };
             for (const [key, propConfig] of Object.entries<any>(config.properties || {})) {
                 const prop: any = { type: propConfig.type };
@@ -296,14 +297,14 @@ export class AgentService {
 
     private async toolChercher(requete: string, classe?: string, limite?: number): Promise<string> {
         if (!requete || typeof requete !== 'string') {
-            return JSON.stringify({ error: 'requete manquante' });
+            return JSON.stringify({ error: 'missing query' });
         }
         const limit = Math.min(limite || 20, 50);
-        // Recherche robuste : le modèle formule ses requêtes en mots-clés
-        // naturels ("saint pierre de mésage" avec espaces) alors que le vault
-        // écrit "Saint-Pierre-de-Mésage" avec tirets et accents. Un simple
-        // includes() échoue : normaliser casse, accents et séparateurs, puis
-        // matcher la phrase OU tous les mots significatifs (AND).
+        // Robust search: the model phrases its queries in natural
+        // keywords ("saint pierre de mesage" with spaces) while the vault
+        // writes "Saint-Pierre-de-Mésage" with hyphens and accents. A
+        // plain includes() fails: normalize case, accents and separators,
+        // then match the whole phrase OR all the significant words (AND).
         const phrase = AgentService.normalizeSearch(requete);
         const words = phrase.split(' ').filter((w) => w.length >= 2 && !AgentService.SEARCH_STOPWORDS.has(w));
         const matches = (haystack: string): boolean => {
@@ -323,16 +324,16 @@ export class AgentService {
 
                 const nameMatch = matches(AgentService.normalizeSearch(file.path));
 
-                // Métadonnées via l'adapter (cache Obsidian)
+                // Metadata via the adapter (Obsidian cache)
                 let metadata: any = {};
                 try {
                     metadata = await (this.vault as any).app?.getMetadata?.(file) || {};
                 } catch (e) {
                     metaErrors++;
                     if (metaErrors === 1) {
-                        console.warn('[AgentCRM] getMetadata a échoué pour', file.path, e);
+                        console.warn('[AgentCRM] getMetadata failed for', file.path, e);
                     }
-                    /* pas de métadonnées */
+                    /* no metadata */
                 }
 
                 const classeValue = metadata['classe'] || metadata['Classe'];
@@ -342,8 +343,8 @@ export class AgentService {
 
                 let metaMatch = false;
                 for (const [, value] of Object.entries<any>(metadata)) {
-                    // Les valeurs imbriquées (ex: postes[].poste = "Maire")
-                    // sont sérialisées pour être cherchées aussi
+                    // Nested values (e.g. postes[].poste = "Maire") are
+                    // serialized so they get searched too
                     const serialized = typeof value === 'string' ? value : JSON.stringify(value);
                     if (serialized && matches(AgentService.normalizeSearch(serialized))) {
                         metaMatch = true;
@@ -352,12 +353,12 @@ export class AgentService {
                 }
 
                 if (nameMatch || metaMatch) {
-                    console.log(`[AgentCRM]   correspondance ${nameMatch ? '(nom)' : '(métadonnées)'} : ${file.path}`);
+                    console.log(`[AgentCRM]   match ${nameMatch ? '(name)' : '(metadata)'}: ${file.path}`);
                     this.lastReferencedPaths.push(file.path);
                     results.push({
                         chemin: file.path,
                         classe: classeValue,
-                        // valeurs brèves pour rester dans le contexte du modèle
+                        // brief values to stay within the model's context
                         proprietes: Object.fromEntries(
                             Object.entries<any>(metadata)
                                 .filter(([k]) => k !== 'classe' && k !== 'Classe')
@@ -368,15 +369,15 @@ export class AgentService {
                 }
             }
             if (results.length === 0) {
-                // Guider le modèle : une requête trop longue/phrase complète
-                // peut ne rien donner ; l'inviter à réessayer par mots-clés
+                // Guide the model: a too long query / full sentence can
+                // yield nothing; invite it to retry with keywords
                 return JSON.stringify({
                     resultats: [],
                     total: 0,
-                    suggestion: 'Aucun résultat. Réessaie avec des mots-clés plus courts et distincts (ex: un nom de famille, une ville), ou plusieurs recherches séparées.'
+                    suggestion: 'No result. Try again with shorter, distinct keywords (e.g. a family name, a city), or several separate searches.'
                 });
             }
-            console.log(`[AgentCRM] chercher : ${scanned} fichier(s) analysé(s)${metaErrors ? `, ${metaErrors} erreur(s) de métadonnées` : ''}, ${results.length} résultat(s)`);
+            console.log(`[AgentCRM] chercher: ${scanned} file(s) scanned${metaErrors ? `, ${metaErrors} metadata error(s)` : ''}, ${results.length} result(s)`);
             return JSON.stringify({ resultats: results, total: results.length });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
@@ -384,10 +385,10 @@ export class AgentService {
     }
 
     /**
-     * Normalise une chaîne pour la recherche : minuscules, sans accents,
-     * séparateurs (- _ . etc.) remplacés par des espaces, espaces uniques.
-     * "Saint-Pierre-de-Mésage" et "saint pierre de mesage" deviennent
-     * identiques.
+     * Normalize a string for search: lowercase, no accents, separators
+     * (- _ . etc.) replaced with spaces, single spaces.
+     * "Saint-Pierre-de-Mésage" and "saint pierre de mesage" become
+     * identical.
      */
     static normalizeSearch(s: string): string {
         return (s || '')
@@ -399,7 +400,7 @@ export class AgentService {
             .trim();
     }
 
-    /** Mots vides ignorés dans le matching par mots (requêtes en phrase) */
+    /** Stop words ignored in word-based matching (sentence queries) */
     static readonly SEARCH_STOPWORDS: Set<string> = new Set([
         'de', 'la', 'le', 'les', 'du', 'des', 'et', 'a', 'au', 'aux', 'en',
         'un', 'une', 'qui', 'que', 'quoi', 'est', 'sont', 'dans', 'pour',
@@ -408,30 +409,31 @@ export class AgentService {
 
     private async toolCreerObjet(classe: string, nom: string, proprietes: any): Promise<string> {
         if (!this.classNames.includes(classe)) {
-            return JSON.stringify({ error: `Classe inconnue: ${classe}. Utilise lister_classes.` });
+            return JSON.stringify({ error: `Unknown class: ${classe}. Use lister_classes.` });
         }
         if (!nom) {
-            return JSON.stringify({ error: 'nom manquant' });
+            return JSON.stringify({ error: 'missing name' });
         }
 
-        // Rangement : une fiche sans parent valide reste à la racine au lieu
-        // d'être placée dans son dossier (Institution sans Lieu, Personne sans
-        // institution). Refuser AVANT la confirmation, avec une consigne que
-        // le modèle peut suivre (demander à l'utilisateur / créer le parent).
+        // Filing: a note without a valid parent stays at the root instead
+        // of being placed in its folder (Institution without a Lieu,
+        // Personne without an institution). Refuse BEFORE the
+        // confirmation, with an instruction the model can follow (ask the
+        // user / create the parent).
         const parentError = await this.validateParentForCreation(classe, proprietes);
         if (parentError) {
             return JSON.stringify({ error: parentError });
         }
 
-        const allowed = await this.confirmWrite('creer_objet', `Créer ${classe} « ${nom} »`, { classe, nom, proprietes });
+        const allowed = await this.confirmWrite('creer_objet', `Create ${classe} "${nom}"`, { classe, nom, proprietes });
         if (!allowed) {
-            return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé la création.' });
+            return JSON.stringify({ refused: true, message: 'The user refused the creation.' });
         }
 
         try {
             const constructor = (this.vault as any).getClasseFromName?.(classe);
             if (!constructor) {
-                return JSON.stringify({ error: `Constructeur introuvable pour ${classe}` });
+                return JSON.stringify({ error: `Constructor not found for ${classe}` });
             }
             const created = await (this.vault as any).createFile(constructor, nom, { properties: proprietes });
             const path = created?.getPath ? created.getPath() : created?.path;
@@ -444,22 +446,22 @@ export class AgentService {
 
     private async toolMajPropriete(chemin: string, propriete: string, valeur: any): Promise<string> {
         if (!chemin || !propriete) {
-            return JSON.stringify({ error: 'chemin ou propriete manquant' });
+            return JSON.stringify({ error: 'missing path or property' });
         }
 
         const allowed = await this.confirmWrite(
             'maj_propriete',
-            `${chemin} : ${propriete} = ${String(valeur).slice(0, 80)}`,
+            `${chemin}: ${propriete} = ${String(valeur).slice(0, 80)}`,
             { chemin, propriete, valeur }
         );
         if (!allowed) {
-            return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé la modification.' });
+            return JSON.stringify({ refused: true, message: 'The user refused the modification.' });
         }
 
         try {
             const classe = await (this.vault as any).getFromFile?.({ path: chemin });
             if (!classe) {
-                return JSON.stringify({ error: `Fichier introuvable ou pas un objet CRM: ${chemin}` });
+                return JSON.stringify({ error: `File not found or not a CRM object: ${chemin}` });
             }
             await classe.updatePropertyValue(propriete, valeur);
             const newPath = classe.getPath();
@@ -467,7 +469,7 @@ export class AgentService {
             return JSON.stringify({
                 ok: true,
                 chemin: newPath || chemin,
-                note: newPath !== chemin ? 'Le fichier a été renommé/déplacé par les processes.' : undefined
+                note: newPath !== chemin ? 'The file was renamed/moved by the processes.' : undefined
             });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
@@ -476,16 +478,16 @@ export class AgentService {
 
     private async toolRanger(chemin: string): Promise<string> {
         if (!chemin) {
-            return JSON.stringify({ error: 'chemin manquant' });
+            return JSON.stringify({ error: 'missing path' });
         }
-        const allowed = await this.confirmWrite('ranger', `Rafraîchir l'objet ${chemin}`, { chemin });
+        const allowed = await this.confirmWrite('ranger', `Refresh record ${chemin}`, { chemin });
         if (!allowed) {
-            return JSON.stringify({ refused: true, message: 'L\'utilisateur a refusé l\'opération.' });
+            return JSON.stringify({ refused: true, message: 'The user refused the operation.' });
         }
         try {
             const classe = await (this.vault as any).getFromFile?.({ path: chemin });
             if (!classe) {
-                return JSON.stringify({ error: `Fichier introuvable ou pas un objet CRM: ${chemin}` });
+                return JSON.stringify({ error: `File not found or not a CRM object: ${chemin}` });
             }
             await classe.update();
             const newPath = classe.getPath();
@@ -503,16 +505,16 @@ export class AgentService {
     }
 
     /**
-     * Valide qu'une création a de quoi être rangée : si la classe a un parent
-     * configuré (parents/parent), au moins une propriété parente doit être
-     * fournie ET référencer un fichier existant du vault. Retourne un message
-     * d'erreur guidant le modèle (demander à l'utilisateur / créer le parent),
-     * ou null si la création peut suivre.
+     * Validate that a creation can be filed: when the class has a
+     * configured parent (parents/parent), at least one parent property
+     * must be provided AND reference an existing vault file. Returns an
+     * error message guiding the model (ask the user / create the
+     * parent), or null when the creation can proceed.
      */
     private async validateParentForCreation(classe: string, proprietes: any): Promise<string | null> {
         const factory = (this.vault as any).getDynamicClassFactory?.();
         const config = await factory?.getClassConfig?.(classe);
-        if (!config) return null; // config inaccessible : laisser passer
+        if (!config) return null; // config unreachable: let it through
 
         const parentProps: string[] = [];
         if (Array.isArray(config.parents)) {
@@ -520,20 +522,20 @@ export class AgentService {
         } else if (config.parent?.property) {
             parentProps.push(config.parent.property);
         }
-        if (!parentProps.length) return null; // classe sans parent : rien à valider
+        if (!parentProps.length) return null; // class without a parent: nothing to validate
 
         const isEmpty = (v: any) =>
             v === undefined || v === null || v === '' ||
             (Array.isArray(v) && v.length === 0);
         const provided = parentProps.filter((p) => !isEmpty(proprietes?.[p]));
         if (!provided.length) {
-            return `La classe ${classe} doit être rattachée à un parent (${parentProps.join(' ou ')}) pour être rangée dans son dossier — sinon la fiche resterait à la racine du vault. ` +
-                `Si tu n'as pas cette information, DEMANDE-la à l'utilisateur au lieu de créer une fiche incomplète. ` +
-                `Si le parent est connu, passe-le dans proprietes sous forme de lien [[nom du fichier existant]].`;
+            return `The class ${classe} must be attached to a parent (${parentProps.join(' or ')}) to be filed in its folder — otherwise the note would stay at the vault root. ` +
+                `If you do not have this information, ASK the user instead of creating an incomplete note. ` +
+                `When the parent is known, pass it in proprietes as a link [[name of the existing file]].`;
         }
 
-        // Chaque référence de type fichier (directe ou imbriquée dans une
-        // ObjectProperty, ex: postes[].institution) doit exister dans le vault
+        // Every file-type reference (direct or nested in an
+        // ObjectProperty, e.g. postes[].institution) must exist in the vault
         const files = await this.vault.listFiles();
         const existing = new Set(
             files.map((f: any) => AgentService.normalizeSearch((f.path.split('/').pop() || '').replace(/\.md$/, '')))
@@ -543,9 +545,9 @@ export class AgentService {
             for (const ref of refs) {
                 const n = AgentService.normalizeSearch(ref.replace(/\.md$/, ''));
                 if (!existing.has(n)) {
-                    return `Le parent « ${ref} » (${p}) n'existe pas dans le vault : la fiche serait mal rangée. ` +
-                        `Crée d'abord ce parent avec creer_objet (après schema_classe), ` +
-                        `ou DEMANDE à l'utilisateur la bonne localisation (lieu, institution) au lieu d'inventer.`;
+                    return `The parent "${ref}" (${p}) does not exist in the vault: the note would be misfiled. ` +
+                        `Create this parent first with creer_objet (after schema_classe), ` +
+                        `or ASK the user for the correct location (lieu, institution) instead of inventing it.`;
                 }
             }
         }
@@ -553,10 +555,10 @@ export class AgentService {
     }
 
     /**
-     * Extrait les références de fichiers d'une valeur de propriété parente :
-     * - FileProperty/MultiFileProperty : la valeur (chaîne ou [[lien]])
-     * - ObjectProperty (ex: postes) : les feuilles de type fichier
-     *   (postes[].institution), en ignorant les autres champs (poste, ...)
+     * Extract the file references from a parent property value:
+     * - FileProperty/MultiFileProperty: the value (string or [[link]])
+     * - ObjectProperty (e.g. postes): the file-type leaves
+     *   (postes[].institution), ignoring the other fields (poste, ...)
      */
     static collectFileRefs(value: any, propConfig: any, out: string[] = []): string[] {
         if (value == null || !propConfig) return out;
@@ -588,30 +590,32 @@ export class AgentService {
     }
 
     /**
-     * Une question "de conversation" (salutations, remerciements) n'a pas
-     * besoin de recherche dans le vault : pas de rappel pour celles-là.
+     * A "conversational" question (greetings, thanks) does not need a
+     * vault search: no reminder for those.
      */
     private isChitChat(text: string): boolean {
         const t = text.trim().toLowerCase();
         if (t.split(/\s+/).length < 3) return true;
-        return /^(bonjour|salut|hello|merci|coucou)\b/.test(t);
+        return /^(bonjour|salut|hello|hi|hey|merci|coucou|thanks|thank you)\b/.test(t);
     }
 
     /**
-     * Boucle agent : envoie l'historique au modèle, exécute les tools
-     * demandés, renvoie leurs résultats, recommence jusqu'à la réponse
-     * finale (ou limite d'itérations).
+     * Agent loop: send the history to the model, execute the requested
+     * tools, return their results, repeat until the final answer (or
+     * the iteration limit).
      *
-     * Garde-fous d'investigation (une seule relance au total) :
-     *  a) "recherche d'abord" : réponse sans AUCUN tool sur une question
-     *     factuelle → rappel injecté + second passage — sinon le modèle
-     *     répond "je n'ai pas accès aux données" sans même chercher ;
-     *  b) "creuse plus" : réponse qui AFFIRME une absence après moins de
-     *     2 tool_calls → rappel d'itérer (noms des fiches trouvées, poste
-     *     demandé, fiches liées) — sinon le modèle conclut "pas dans le
-     *     vault" sans avoir ouvert les fiches pertinentes.
+     * Investigation guardrails (a single reminder in total):
+     *  a) "search first": an answer with NO tool at all on a factual
+     *     question → reminder injected + second pass — otherwise the
+     *     model answers "I have no access to the data" without even
+     *     searching;
+     *  b) "dig deeper": an answer that CLAIMS an absence after fewer
+     *     than 2 tool_calls → reminder to iterate (names of the found
+     *     notes, requested position, linked notes) — otherwise the
+     *     model concludes "not in the vault" without having opened the
+     *     relevant notes.
      *
-     * @returns le texte final de l'assistant
+     * @returns the assistant's final text
      */
     async runAgentLoop(
         ollama: { chat: (messages: any[], options?: any) => Promise<any> },
@@ -624,7 +628,7 @@ export class AgentService {
         let toolsUsed = false;
         let toolCallCount = 0;
         let reminded = false;
-        // Historique hérité (sessions précédentes) : arguments chaîne → objet
+        // Inherited history (previous sessions): string args → object
         sanitizeMessagesInPlace(messages);
         for (let i = 0; i < MAX_ITERATIONS; i++) {
             const response = await ollama.chat(messages, {
@@ -635,39 +639,41 @@ export class AgentService {
 
             if (response.tool_calls?.length) {
                 toolsUsed = true;
-                console.log(`[AgentCRM] itération ${i + 1} : ${response.tool_calls.length} tool_call(s) demandé(s)`);
-                // Arguments en OBJET dans l'historique : Ollama rejette en
-                // HTTP 400 les tool_calls dont arguments est une chaîne JSON
+                console.log(`[AgentCRM] iteration ${i + 1}: ${response.tool_calls.length} tool_call(s) requested`);
+                // Arguments as OBJECTS in the history: Ollama rejects with
+                // HTTP 400 any tool_call whose arguments are a JSON string
                 messages.push({
                     role: 'assistant',
                     content: response.content || '',
                     tool_calls: normalizeToolCalls(response.tool_calls)
                 });
                 for (const toolCall of response.tool_calls) {
-                    // Ollama renvoie arguments en objet (non-streaming) ou en
-                    // chaîne JSON (fragmenté en streaming) : gérer les deux
+                    // Ollama returns arguments as an object (non-streaming)
+                    // or as a JSON string (fragmented while streaming):
+                    // handle both
                     const rawArgs = toolCall.function?.arguments;
                     const args: any = parseToolArgs(rawArgs);
                     console.log(
-                        `[AgentCRM] tool ${toolCall.function.name} | args bruts (${typeof rawArgs}) :`,
-                        rawArgs, '| parsés :', JSON.stringify(args)
+                        `[AgentCRM] tool ${toolCall.function.name} | raw args (${typeof rawArgs}):`,
+                        rawArgs, '| parsed:', JSON.stringify(args)
                     );
                     const result = await this.executeTool(toolCall.function.name, args);
                     toolCallCount++;
-                    console.log(`[AgentCRM] résultat ${toolCall.function.name} (${result.length} car.) :`, result.slice(0, 300));
+                    console.log(`[AgentCRM] result ${toolCall.function.name} (${result.length} chars):`, result.slice(0, 300));
                     messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
                 }
                 continue;
             }
-            console.log(`[AgentCRM] itération ${i + 1} : réponse finale (${response.content?.length ?? 0} car.)`);
+            console.log(`[AgentCRM] iteration ${i + 1}: final answer (${response.content?.length ?? 0} chars)`);
 
-            // Garde-fous "investigation" (une seule relance au total) :
-            //  a) réponse sans AUCUN tool : rappeler de chercher d'abord ;
-            //  b) réponse qui AFFIRME UNE ABSENCE ("pas dans le vault",
-            //     "ne précise pas"...) après moins de 2 tool_calls : le
-            //     modèle conclut trop vite (ex: trouve l'institution TE38
-            //     mais n'ouvre pas les fiches des personnes liées alors que
-            //     l'une porte le poste demandé) → lui demander de creuser.
+            // Investigation guardrails (a single reminder in total):
+            //  a) answer with NO tool at all: remind to search first;
+            //  b) answer that CLAIMS AN ABSENCE ("not in the vault",
+            //     "does not specify"...) after fewer than 2 tool_calls:
+            //     the model concludes too fast (e.g. finds the TE38
+            //     institution but does not open the linked persons' notes
+            //     although one holds the requested position) → ask it
+            //     to dig deeper.
             const lastUser = [...messages].reverse().find(m => m.role === 'user');
             const factualQuestion = lastUser && !this.isChitChat(lastUser.content);
             const claimsAbsence = AgentService.claimsAbsence(response.content);
@@ -676,8 +682,8 @@ export class AgentService {
             if (needsReminder) {
                 reminded = true;
                 const hint = toolsUsed
-                    ? 'Rappel : ta réponse affirme que l\'information est absente du vault après trop peu de recherches. Avant de conclure : refais des recherches avec d\'autres mots-clés — le nom exact des fiches trouvées (personnes, institutions), le poste ou rôle demandé (ex: "président"), et consulte les fiches liées mentionnées dans les résultats. Seulement si ces nouvelles recherches ne trouvent rien, confirme que l\'information ne se trouve pas dans le vault.'
-                    : 'Rappel : avant de répondre à une question sur le vault, tu DOIS d\'abord utiliser l\'outil chercher avec les mots-clés pertinents. Réponds ensuite uniquement à partir des résultats trouvés. Si l\'information est absente du vault, dis simplement qu\'elle ne s\'y trouve pas.';
+                    ? 'Reminder: your answer claims the information is missing from the vault after too few searches. Before concluding: search again with other keywords — the exact name of the found notes (people, institutions), the requested position or role (e.g. "president"), and open the linked notes mentioned in the results. Only if these new searches find nothing, confirm that the information is not in the vault.'
+                    : 'Reminder: before answering a question about the vault, you MUST first use the chercher tool with relevant keywords. Then answer only from the results found. If the information is missing from the vault, simply say it is not there.';
                 messages.push({ role: 'assistant', content: response.content });
                 messages.push({ role: 'user', content: hint });
                 this.onRestart?.();
@@ -687,17 +693,18 @@ export class AgentService {
             messages.push({ role: 'assistant', content: response.content });
             return response.content;
         }
-        return "J'ai atteint la limite d'actions pour cette requête. Reformule ou valide les actions déjà proposées.";
+        return 'I reached the action limit for this request. Reformulate or validate the already proposed actions.';
     }
 
     /**
-     * La réponse affirme-t-elle qu'une information est absente du vault ?
-     * (heuristique large : "pas disponible", "ne précise pas", "absent du
-     * vault", "introuvable", "aucune information"...)
+     * Does the answer claim that information is missing from the vault?
+     * (broad heuristic: "not available", "does not specify", "absent
+     * from the vault", "not found", "no information"... — French and
+     * English phrasings, as the model answers in the user's language)
      */
     static claimsAbsence(text: string): boolean {
         if (!text) return false;
         const t = text.toLowerCase();
-        return /pas d(?:'|e )information|aucune information|(?:est |sont )?(?:pas )?(?:disponible|précisé)|ne (?:précise|contient|figure|trouve) pas|absent(?:e)? du vault|n['’]est pas dans le vault|introuvable|je ne (?:dispose|peux) pas/.test(t);
+        return /pas d(?:'|e )information|aucune information|(?:est |sont )?(?:pas )?(?:disponible|précisé)|ne (?:précise|contient|figure|trouve) pas|absent(?:e)? du vault|n['’]est pas dans le vault|introuvable|je ne (?:dispose|peux) pas|no information|not (?:available|specified|mentioned|found|in the vault)|cannot (?:find|locate|determine)|unavailable|unspecified|no results?|isn['’]t in the vault/.test(t);
     }
 }

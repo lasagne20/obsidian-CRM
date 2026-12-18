@@ -1,5 +1,5 @@
 /**
- * Services IA - Extraction intelligente d'entités avec Ollama
+ * AI services - Smart entity extraction with Ollama
  */
 
 export * from './types';

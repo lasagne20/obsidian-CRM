@@ -197,7 +197,7 @@ describe('EntityExtractor', () => {
             const result = await emptyExtractor.extractFromText('test');
 
             expect(result.entities).toEqual([]);
-            expect(result.error).toContain('Aucune classe disponible');
+            expect(result.error).toContain('No class available');
         });
 
         it('should handle extraction errors gracefully', async () => {
@@ -208,7 +208,7 @@ describe('EntityExtractor', () => {
             const result = await entityExtractor.extractFromText('test');
 
             expect(result.entities).toEqual([]);
-            expect(result.error).toContain('Erreur');
+            expect(result.error).toContain('Error while extracting');
         });
 
         it('should preserve raw text in extracted entities', async () => {

@@ -4,9 +4,9 @@ import { App, SuggestModal } from 'obsidian';
  * Modal to select multiple items from a list with fuzzy search
  * Uses Ctrl+Space to select/deselect the highlighted item, Enter to
  * confirm selection. Follows the mechanics proven in
- * MultiFileSearchModal (keydown sur l'input + .is-selected), le
- * hack historique (Espace + réécriture de la valeur de l'input)
- * ne fonctionnait plus dans les versions récentes d'Obsidian.
+ * MultiFileSearchModal (keydown on the input + .is-selected); the
+ * historical hack (Space + rewriting the input value) no longer
+ * worked in recent Obsidian versions.
  */
 export class MultiSelectFromListModal<T> extends SuggestModal<T> {
     private items: T[];
@@ -64,7 +64,7 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
     }
 
     private onKeyDown(evt: KeyboardEvent): void {
-        // Ctrl+Space : cocher/décocher l'élément surligné sans fermer
+        // Ctrl+Space: check/uncheck the highlighted item without closing
         if (evt.code === 'Space' && evt.ctrlKey) {
             evt.preventDefault();
             evt.stopPropagation();
@@ -77,7 +77,7 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         }
     }
 
-    /** Item correspondant à la suggestion surlignée (.is-selected). */
+    /** Item matching the highlighted suggestion (.is-selected). */
     private getActiveSuggestion(): T | null {
         const activeEl = this.resultContainerEl?.querySelector('.suggestion-item.is-selected');
         if (!activeEl) { return null; }
@@ -134,7 +134,7 @@ export class MultiSelectFromListModal<T> extends SuggestModal<T> {
         }
     }
 
-    /** Re-render des suggestions affichées (cases à cocher à jour). */
+    /** Re-render the displayed suggestions (checkboxes up to date). */
     private renderAllSuggestions(): void {
         const suggestionItems = this.getSuggestions(this.inputEl?.value ?? '');
         Array.from(this.resultContainerEl?.children ?? []).forEach((el, idx) => {

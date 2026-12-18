@@ -1,7 +1,7 @@
 import { Classe, RangeDateProperty } from 'markdown-crm';
 import { App, TFile, FuzzySuggestModal, FuzzyMatch, prepareFuzzySearch, setIcon } from 'obsidian';
 
-/** Chip de propriété affichée sur la ligne d'un résultat de recherche */
+/** Property chip displayed on a search result row */
 export interface SearchChip {
     name: string;                                        // Property name
     icon?: string;                                       // Lucide icon
@@ -54,7 +54,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     private vault: any;
     private classIcons: Record<string, string>;
     private cachedItems: (TFile | string)[] | null = null;
-    // Liste SANS optionalFilter (repli global à partir de 3 caractères)
+    // List WITHOUT optionalFilter (global fallback from 3 characters on)
     private cachedUnfilteredItems: (TFile | string)[] | null = null;
     private isLoadingItems: boolean = false;
     // Cache for getItemText to avoid repeated normalization and metadata access
@@ -191,10 +191,10 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         const propNames = [...new Set([...chipNames, ...(this.searchConfig.sort ? [this.searchConfig.sort] : [])])];
         if (propNames.length === 0) return;
 
-        // Valeurs de chips pour TOUS les fichiers (liste GLOBALE si le
-        // picker a un filtre) : le repli à 3+ caractères affiche des
-        // fiches hors filtre — mêmes chips et même texte de recherche
-        // secondaire que la liste filtrée
+        // Chip values for ALL files (GLOBAL list when the picker has a
+        // filter): the 3+ character fallback shows notes outside the
+        // filter — same chips and same secondary search text as the
+        // filtered list
         const sourceItems = this.cachedUnfilteredItems ?? this.cachedItems;
         const files = (sourceItems ?? this.getItems()).filter(item => typeof item !== 'string') as TFile[];
         const values = new Map<TFile, Record<string, any>>();
@@ -262,10 +262,10 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
 
         this.searchValues = values;
 
-        // Le premier rendu a pu se faire AVANT le préchargement (course
-        // open/preload) : getItemText a alors caché des textes SANS les
-        // valeurs de chips. Invalider ce cache pour que la recherche
-        // fuzzy utilise bien "Nom + institution + poste", puis re-rendre.
+        // The first render may have happened BEFORE the preloading
+        // (open/preload race): getItemText then cached texts WITHOUT the
+        // chip values. Invalidate that cache so the fuzzy search really
+        // uses "Name + organization + role", then re-render.
         this.clearItemTextCache();
 
         // If the modal is already open, refresh the displayed suggestions.
@@ -293,17 +293,17 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         try {
             const items = await this.getItemsAsync();
             this.cachedItems = items;
-            // Repli global : liste sans le filtre (conditions $entry,
-            // directLink...) préchargée en parallèle — dès 3 caractères
-            // saisis, la recherche s'étend à toutes les fiches des classes
+            // Global fallback: list without the filter ($entry conditions,
+            // directLink...) preloaded in parallel — from 3 typed
+            // characters on, the search extends to all notes of the classes
             this.cachedUnfilteredItems = this.optionalFilter
                 ? await this.getItemsAsync(false)
                 : null;
             // Clear cache when items change
             this.clearItemTextCache();
-            // Si la modale est déjà ouverte, les suggestions affichées
-            // viennent de la passe synchrone NON filtrée : les rafraîchir
-            // dès que la liste filtrée est prête
+            // If the modal is already open, the displayed suggestions
+            // come from the UNfiltered synchronous pass: refresh them
+            // as soon as the filtered list is ready
             if (this.inputEl) {
                 try {
                     (this.inputEl as any).trigger?.('input');
@@ -374,9 +374,9 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
 
                     // Get Classe instance from vault
                     const classe = await this.vault.getFromFile(iFile);
-                    // Apply filter (async : les conditions de la lib
-                    // renvoient une Promise — sans l'await, elle était
-                    // toujours truthy et laissait passer tous les fichiers)
+                    // Apply filter (async: the library's conditions
+                    // return a Promise — without the await it was always
+                    // truthy and let every file through)
                     if (classe && await this.optionalFilter(classe)) {
                         filteredFiles.push(file);
                     }
@@ -410,10 +410,10 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     }
 
     getItems(): (TFile | string)[] {
-        // 3+ caractères saisis : recherche GLOBALE — le filtre de conditions
-        // ($entry, directLink...) est écarté pour retrouver une personne
-        // qui n'est pas dans l'institution attendue ; en dessous de 3
-        // caractères, la liste filtrée s'applique (comportement normal)
+        // 3+ characters typed: GLOBAL search — the conditions filter
+        // ($entry, directLink...) is set aside to find a person who is
+        // not in the expected organization; below 3 characters, the
+        // filtered list applies (normal behavior)
         const typedQuery = (this.inputEl?.value ?? '').trim();
         if (typedQuery.length >= 3 && this.cachedUnfilteredItems) {
             const items = [...this.cachedUnfilteredItems];
@@ -502,21 +502,21 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     }
     
     /**
-     * Vérifie si toutes les classes spécifiées sont couvertes par les dataItems
+     * Check whether all the specified classes are covered by the dataItems
      */
     private allClassesCoveredByDataItems(): boolean {
         if (!this.classes.length || !this.dataItems || !this.dataItems.length) {
             return false;
         }
-        
-        // Obtenir les classes uniques présentes dans les dataItems
+
+        // Get the unique classes present in the dataItems
         const dataItemClasses = new Set(
             this.dataItems
                 .map(item => item._className)
-                .filter(className => className) // Enlever les undefined/null
+                .filter(className => className) // Remove undefined/null
         );
-        
-        // Vérifier si toutes les classes spécifiées sont dans les dataItems
+
+        // Check whether all specified classes are in the dataItems
         return this.classes.every(classe => dataItemClasses.has(classe));
     }
 
@@ -537,10 +537,10 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
 
         let suggestions: FuzzyMatch<TFile | string>[];
         if (words.length > 1) {
-            // Recherche multi-mots : chaque mot doit matcher (ET), ordre
-            // libre — "vizille fix" trouve "Sebastien Fix" du Collège
-            // vizille même si "fix" précède "vizille" dans le texte
-            // (nom + chips). Score = somme des scores des mots.
+            // Multi-word search: every word must match (AND), order
+            // free — "vizille fix" finds "Sebastien Fix" of the Vizille
+            // school even if "fix" comes before "vizille" in the text
+            // (name + chips). Score = sum of the word scores.
             const matchers = words.map(word => prepareFuzzySearch(word));
             const results: FuzzyMatch<TFile | string>[] = [];
             for (const item of this.getItems()) {
@@ -691,9 +691,9 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         const chips = this.searchConfig?.properties;
         if (!chips || chips.length === 0) return;
 
-        // Le conteneur est TOUJOURS créé (même sans valeurs) : la colonne
-        // chips garde une largeur fixe, le titre démarre aligné sur toutes
-        // les lignes, qu'il y ait 0, 1 ou 2 chips rendues
+        // The container is ALWAYS created (even without values): the
+        // chips column keeps a fixed width, the title starts aligned on
+        // every row, whether 0, 1 or 2 chips are rendered
         const chipsEl = content.createDiv({ cls: "suggestion-chips" });
         const values = this.searchValues.get(file);
         if (!values) return;
@@ -701,8 +701,8 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         for (const chip of chips) {
             const raw = values[chip.name];
             if (raw === null || raw === undefined || raw === '') {
-                // Slot vide de même largeur : la colonne de ce chip reste
-                // alignée entre toutes les lignes du modal
+                // Empty slot with the same width: this chip's column
+                // stays aligned across all rows of the modal
                 chipsEl.createSpan({ cls: "suggestion-chip suggestion-chip-empty" });
                 continue;
             }
@@ -842,13 +842,13 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                 if (dataItem) {
                     const className = dataItem._className || '';
                     const title = dataItem.title || itemName;
-                    // Texte matché par le fuzzy : le title seul perd le
-                    // préfixe code du nom ("Champagne-en-Valromey" pour
-                    // "01260 - Champagne-en-Valromey") et rend la recherche
-                    // par code postal / code département impossible pour les
-                    // items data. On ajoute le nom complet et les champs code
-                    // au texte de recherche ; le rendu (renderSuggestion)
-                    // continue d'afficher uniquement le title.
+                    // Text matched by the fuzzy search: the title alone
+                    // loses the name's code prefix ("Champagne-en-Valromey"
+                    // for "01260 - Champagne-en-Valromey") and makes
+                    // searching by postal/department code impossible for
+                    // data items. We add the full name and the code fields
+                    // to the search text; the rendering (renderSuggestion)
+                    // keeps showing only the title.
                     const searchExtras: string[] = [];
                     if (itemName !== title) {
                         searchExtras.push(itemName);
@@ -900,11 +900,11 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                 text = item.basename;
             }
 
-            // Recherche SECONDAIRE sur les chips affichées (ex: institution,
-            // poste) : leurs valeurs (déjà nettoyées et préchargées) sont
-            // ajoutées APRÈS le nom dans le texte fuzzy — une saisie
-            // "vizille" trouve les personnes du Lycée de Vizille, mais les
-            // correspondances sur le nom restent mieux classées
+            // SECONDARY search on the displayed chips (e.g. organization,
+            // role): their values (already cleaned and preloaded) are
+            // appended AFTER the name in the fuzzy text — typing "vizille"
+            // finds the people of the Vizille school, but matches on the
+            // name stay better ranked
             if (this.searchConfig?.properties?.length) {
                 const values = this.searchValues.get(item);
                 if (values) {

@@ -53,10 +53,10 @@ export class SelectFromListModal<T> extends FuzzySuggestModal<T> {
     onClose() {
         super.onClose();
 
-        // Obsidian appelle close() AVANT onChooseItem (Entrée/clic) :
-        // résoudre immédiatement ici renverrait null même quand un choix
-        // a été fait. Résoudre après un délai laisse onChooseItem
-        // s'exécuter d'abord (même contournement que FileSearchModal).
+        // Obsidian calls close() BEFORE onChooseItem (Enter/click):
+        // resolving immediately here would return null even when a
+        // choice was made. Resolving after a delay lets onChooseItem
+        // run first (same workaround as FileSearchModal).
         setTimeout(() => {
             this.onChoose(this.choosed);
         }, 100);

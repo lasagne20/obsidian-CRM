@@ -2,20 +2,21 @@ import { App, Modal, Notice, Setting, TextAreaComponent, ToggleComponent } from 
 import { EmailThreadParser, EmailIngestionService, ParsedEmail, Vault } from 'markdown-crm';
 import { ClassFileModals } from './Modals';
 import { ObsidianApp } from '../App';
+import { t } from '../i18n';
 
 /**
- * Modal de capture d'emails :
- *   1. Coller le contenu brut d'un fil (un ou plusieurs mails, citations comprises)
- *   2. "Analyser" : le fil est segmenté, les adresses ET les noms sont
- *      rattachés aux fichiers du vault (Personne / Commune / Institution -
- *      une adresse ou un nom de Commercial est ignoré pour la cible, c'est
- *      "nous") ; le choix manuel d'une fiche reste toujours possible
- *      (rapprochement auto impossible quand le nom diffère ou que la fiche
- *      n'a pas d'email) ; aucune correspondance -> création proposée AVEC
- *      validation
- *   3. Prévisualisation (date, expéditeur, description, cases à cocher) puis
- *      "Enregistrer" : entrées `suivie` fusionnées, triées, dédupliquées et
- *      écrites en UNE passe
+ * Email capture modal:
+ *   1. Paste the raw content of a thread (one or several emails, quotes
+ *      included)
+ *   2. "Analyze": the thread is split, addresses AND names are matched
+ *      against the vault files (Personne / Commune / Institution — a
+ *      Commercial's address or name is ignored for the target, that is
+ *      "us"); manually picking a note always remains possible (auto
+ *      matching fails when the name differs or the note has no email);
+ *      no match -> creation offered WITH validation
+ *   3. Preview (date, sender, description, checkboxes) then "Save":
+ *      `suivie` entries merged, sorted, deduplicated and written in ONE
+ *      pass
  */
 export class EmailCaptureModal extends Modal {
     private emails: ParsedEmail[] = [];
@@ -40,11 +41,11 @@ export class EmailCaptureModal extends Modal {
     private render(): void {
         const { contentEl } = this;
         contentEl.empty();
-        contentEl.createEl('h2', { text: 'Enregistrer des emails' });
+        contentEl.createEl('h2', { text: t('emailCapture.title') });
 
         new Setting(contentEl)
-            .setName('Contenu du fil')
-            .setDesc("Collez le contenu brut du ou des mails (citations comprises). Formats reconnus : entêtes From/Date/Subject (Gmail, Thunderbird), citations Gmail FR/EN, messages transférés.");
+            .setName(t('emailCapture.threadContent.name'))
+            .setDesc(t('emailCapture.threadContent.desc'));
 
         const textArea = new TextAreaComponent(contentEl);
         textArea.inputEl.addClass('crm-wide-textarea', 'crm-tall-textarea');
@@ -52,7 +53,7 @@ export class EmailCaptureModal extends Modal {
         new Setting(contentEl)
             .addButton((button) => {
                 button
-                    .setButtonText('Analyser')
+                    .setButtonText(t('emailCapture.analyze'))
                     .setCta()
                     .onClick(async () => {
                         await this.analyze(textArea.inputEl.value);
@@ -71,11 +72,11 @@ export class EmailCaptureModal extends Modal {
         section.empty();
 
         if (this.emails.length === 0) {
-            new Notice('Aucun email détecté dans le texte collé.');
+            new Notice(t('emailCapture.noEmailDetected'));
             return;
         }
 
-        // Rattachement automatique : adresses puis noms
+        // Automatic matching: addresses first, then names
         const service = new EmailIngestionService(this.vault as any);
         const addresses = new Set<string>();
         for (const email of this.emails) {
@@ -86,7 +87,7 @@ export class EmailCaptureModal extends Modal {
         for (const address of addresses) {
             const isOwn = await service.isOwnAddress(address);
             if (isOwn) {
-                // Une adresse d'un Commercial, c'est nous : la cible est l'autre partie
+                // A Commercial's address is us: the target is the other party
                 continue;
             }
             const files = await service.findFilesByEmail(address);
@@ -95,8 +96,8 @@ export class EmailCaptureModal extends Modal {
                 if (!targets.has(key)) { targets.set(key, file); }
             }
         }
-        // Repli par nom : les fils réels citent souvent l'auteur sans adresse
-        // ("Le 28/01/2026 à 07:49, école du Village a écrit :")
+        // Name fallback: real threads often quote the author without an
+        // address ("On 28/01/2026 at 07:49, école du Village wrote:")
         const names = new Set<string>();
         for (const email of this.emails) {
             if (email.fromName) { names.add(email.fromName); }
@@ -120,7 +121,9 @@ export class EmailCaptureModal extends Modal {
         section.empty();
 
         new Setting(section).setName(
-            this.emails.length === 1 ? '1 mail détecté.' : `${this.emails.length} mails détectés.`
+            this.emails.length === 1
+                ? t('emailCapture.emailsDetectedOne')
+                : t('emailCapture.emailsDetectedMany', { count: this.emails.length })
         );
 
         if (this.targets.length === 0) {
@@ -133,20 +136,21 @@ export class EmailCaptureModal extends Modal {
     }
 
     /**
-     * Aucune adresse/nom du fil ne correspond à une fiche : proposer la
-     * création d'une Personne à partir de l'expéditeur, AVEC validation
-     * explicite. Le sélecteur manuel ci-dessous reste la porte de sortie.
+     * No address/name of the thread matches a note: offer creating a
+     * Personne from the sender, WITH explicit validation. The manual
+     * selector below stays the way out.
      */
     private offerPersonneCreation(section: HTMLElement): void {
         const sender = this.emails.find((e) => e.fromEmail) ?? this.emails[0];
-        const name = sender?.fromName || sender?.fromEmail || 'Nouveau contact';
+        const name = sender?.fromName || sender?.fromEmail || t('emailCapture.newContact');
+        const emailLabel = sender?.fromEmail ?? t('emailCapture.noAddress');
 
         new Setting(section)
-            .setName('Aucune fiche trouvée automatiquement')
-            .setDesc(`Aucune adresse/nom du fil ne correspond à une fiche. Créer « ${name} » (${sender?.fromEmail ?? 'sans adresse'}) ? Sinon, choisissez une fiche existante ci-dessous.`)
+            .setName(t('emailCapture.noMatch.name'))
+            .setDesc(t('emailCapture.noMatch.desc', { name, email: emailLabel }))
             .addButton((button) => {
                 button
-                    .setButtonText('Créer la personne')
+                    .setButtonText(t('emailCapture.createPerson'))
                     .setCta()
                     .onClick(async () => {
                         try {
@@ -157,27 +161,29 @@ export class EmailCaptureModal extends Modal {
                                 { properties: { email: sender?.fromEmail ?? '' } }
                             );
                             if (!createdFile?.file) {
-                                new Notice('Création annulée.');
+                                new Notice(t('emailCapture.creationCancelled'));
                                 return;
                             }
                             const classe = await (this.vault as any).getFromFile(createdFile.file as any);
                             if (!classe) {
-                                new Notice("La personne a été créée mais n'a pas pu être chargée.");
+                                new Notice(t('emailCapture.createdNotLoaded'));
                                 return;
                             }
                             this.targets = [classe];
                             this.selectedTarget = classe;
                             this.renderAnalysis(section);
                         } catch (error) {
-                            new Notice(`Erreur lors de la création : ${error instanceof Error ? error.message : error}`);
+                            new Notice(t('emailCapture.createError', {
+                                message: error instanceof Error ? error.message : String(error)
+                            }));
                         }
                     });
             });
     }
 
     /**
-     * Cible : détectée automatiquement (choix par dropdown si plusieurs),
-     * et toujours corrigeable via le sélecteur manuel.
+     * Target: detected automatically (dropdown when several), and always
+     * correctable through the manual selector.
      */
     private renderTargetSelector(container: HTMLElement): void {
         if (this.selectedTarget && !this.targets.includes(this.selectedTarget)) {
@@ -187,11 +193,11 @@ export class EmailCaptureModal extends Modal {
             this.selectedTarget = this.targets[0];
         }
 
-        const setting = new Setting(container).setName('Fichier cible');
+        const setting = new Setting(container).setName(t('emailCapture.targetFile'));
         if (this.selectedTarget) {
             setting.setDesc(`${this.selectedTarget.getName()} (${this.selectedTarget.getClassName?.() ?? ''})`);
         } else {
-            setting.setDesc('Choisissez la fiche sur laquelle enregistrer le fil.');
+            setting.setDesc(t('emailCapture.chooseTarget'));
         }
 
         if (this.targets.length > 1) {
@@ -209,7 +215,7 @@ export class EmailCaptureModal extends Modal {
 
         setting.addButton((button) => {
             button
-                .setButtonText('Choisir une fiche...')
+                .setButtonText(t('emailCapture.pickNote'))
                 .onClick(async () => {
                     await this.pickTargetManually();
                 });
@@ -217,8 +223,8 @@ export class EmailCaptureModal extends Modal {
     }
 
     /**
-     * Recherche manuelle d'une fiche (toutes classes de suivi) : le repli
-     * universel quand le rapprochement automatique échoue.
+     * Manual note search (all follow-up classes): the universal fallback
+     * when automatic matching fails.
      */
     private async pickTargetManually(): Promise<void> {
         const section = this.resultSection;
@@ -235,7 +241,7 @@ export class EmailCaptureModal extends Modal {
                 if (!file) { return; }
                 const classe = await (this.vault as any).getFromFile(file);
                 if (!classe) {
-                    new Notice("La fiche sélectionnée n'a pas pu être chargée.");
+                    new Notice(t('emailCapture.selectedNotLoaded'));
                     return;
                 }
                 this.selectedTarget = classe;
@@ -248,8 +254,8 @@ export class EmailCaptureModal extends Modal {
         const listContainer = section.createDiv();
         this.emails.forEach((email, index) => {
             const setting = new Setting(listContainer)
-                .setName(`${index + 1}. ${email.fromName ?? email.fromEmail ?? 'Auteur inconnu'}`)
-                .setDesc(`${email.date ?? 'sans date'} — ${email.subject ?? '(sans sujet)'}\n${(email.body || '').slice(0, 140)}${(email.body || '').length > 140 ? '…' : ''}`);
+                .setName(`${index + 1}. ${email.fromName ?? email.fromEmail ?? t('emailCapture.unknownAuthor')}`)
+                .setDesc(`${email.date ?? t('sendMail.noDate')} — ${email.subject ?? t('emailCapture.noSubject')}\n${(email.body || '').slice(0, 140)}${(email.body || '').length > 140 ? '…' : ''}`);
             const toggle = new ToggleComponent(setting.controlEl);
             toggle.setValue(this.includedFlags[index]);
             toggle.onChange((value) => { this.includedFlags[index] = value; });
@@ -261,8 +267,8 @@ export class EmailCaptureModal extends Modal {
             button
                 .setButtonText(
                     this.selectedTarget
-                        ? `Enregistrer dans ${this.selectedTarget.getName()}`
-                        : 'Enregistrer'
+                        ? t('emailCapture.saveInto', { name: this.selectedTarget.getName() })
+                        : t('emailCapture.save')
                 )
                 .setCta()
                 .onClick(async () => {
@@ -273,12 +279,12 @@ export class EmailCaptureModal extends Modal {
 
     private async save(): Promise<void> {
         if (!this.selectedTarget) {
-            new Notice('Choisissez un fichier cible.');
+            new Notice(t('emailCapture.chooseTargetNotice'));
             return;
         }
         const selected = this.emails.filter((_, index) => this.includedFlags[index]);
         if (selected.length === 0) {
-            new Notice('Aucun email sélectionné.');
+            new Notice(t('emailCapture.noEmailSelected'));
             return;
         }
         const service = new EmailIngestionService(this.vault as any);
@@ -288,11 +294,34 @@ export class EmailCaptureModal extends Modal {
         try {
             const result = await service.ingest(this.selectedTarget, selected, { interlocuteur });
             new Notice(result.added > 0
-                ? `${result.added} entrée(s) ajoutée(s) à ${this.selectedTarget.getName()}${result.skipped > 0 ? `, ${result.skipped} déjà enregistrée(s)` : ''}`
-                : `Rien à ajouter : ${result.skipped} entrée(s) déjà enregistrée(s) sur ${this.selectedTarget.getName()}.`);
+                ? (result.skipped > 0
+                    ? (result.added === 1
+                        ? t('emailCapture.entriesAddedWithSkippedOne', {
+                            name: this.selectedTarget.getName(),
+                            skipped: result.skipped
+                        })
+                        : t('emailCapture.entriesAddedWithSkippedMany', {
+                            added: result.added,
+                            name: this.selectedTarget.getName(),
+                            skipped: result.skipped
+                        }))
+                    : (result.added === 1
+                        ? t('emailCapture.entriesAddedOne', { name: this.selectedTarget.getName() })
+                        : t('emailCapture.entriesAddedMany', {
+                            added: result.added,
+                            name: this.selectedTarget.getName()
+                        })))
+                : (result.skipped === 1
+                    ? t('emailCapture.nothingAddedOne', { name: this.selectedTarget.getName() })
+                    : t('emailCapture.nothingAddedMany', {
+                        skipped: result.skipped,
+                        name: this.selectedTarget.getName()
+                    })));
             this.close();
         } catch (error) {
-            new Notice(`Erreur lors de l'enregistrement : ${error instanceof Error ? error.message : error}`);
+            new Notice(t('emailCapture.saveError', {
+                message: error instanceof Error ? error.message : String(error)
+            }));
         }
     }
 }

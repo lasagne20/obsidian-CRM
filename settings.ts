@@ -1,5 +1,6 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import CRM from "./main";
+import { t, setLanguage, LanguageSetting } from "src/i18n";
 
 export class CRMSettingTab extends PluginSettingTab {
   plugin: CRM;
@@ -13,74 +14,96 @@ export class CRMSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Configuration du plugin CRM" });
+    containerEl.createEl("h2", { text: t("settings.title") });
 
-    // Afficher les classes chargées
+    // Show the loaded classes
     const classesInfo = containerEl.createDiv({ cls: "setting-item-description" });
     classesInfo.style.marginBottom = "20px";
     classesInfo.style.padding = "10px";
     classesInfo.style.backgroundColor = "var(--background-secondary)";
     classesInfo.style.borderRadius = "5px";
-    
+
     const loadedClasses = this.plugin.loadedClassNames;
     if (loadedClasses && loadedClasses.length > 0) {
-      classesInfo.innerHTML = `<strong>Classes chargées :</strong> ${loadedClasses.join(", ")}`;
+      classesInfo.innerHTML = `<strong>${t("settings.classesLoadedLabel")}</strong> ${loadedClasses.join(", ")}`;
     } else {
-      classesInfo.innerHTML = `<strong>⚠️</strong> Aucune classe chargée`;
+      classesInfo.innerHTML = `<strong>&#9888;</strong> ${t("settings.noClassesLoaded")}`;
     }
 
-    // Bouton pour refresh complet du vault
+    // Button for a full vault refresh
     new Setting(containerEl)
-      .setName("Actualiser tout le vault")
-      .setDesc("Actualise tous les fichiers et recalcule les relations et propriétés.")
+      .setName(t("settings.refreshVault.name"))
+      .setDesc(t("settings.refreshVault.desc"))
       .addButton((button) => {
         button
-          .setButtonText("🔄 Actualiser")
-          .setTooltip("Actualise tous les objets du vault")
+          .setButtonText(t("settings.refreshVault.button"))
+          .setTooltip(t("settings.refreshVault.tooltip"))
           .onClick(async () => {
             try {
-              console.log("🔄 Launching refreshAll from settings...");
-              button.setButtonText("⏳ En cours...");
+              console.log("Launching refreshAll from settings...");
+              button.setButtonText(t("settings.refreshVault.running"));
               button.setDisabled(true);
-              
+
               await this.plugin.vault.refreshAll();
-              
-              button.setButtonText("✅ Terminé!");
+
+              button.setButtonText(t("settings.refreshVault.done"));
               setTimeout(() => {
-                button.setButtonText("🔄 Actualiser");
+                button.setButtonText(t("settings.refreshVault.button"));
                 button.setDisabled(false);
               }, 2000);
             } catch (error) {
-              console.error("❌ Error during refreshAll:", error);
-              button.setButtonText("❌ Erreur");
+              console.error("Error during refreshAll:", error);
+              button.setButtonText(t("settings.refreshVault.error"));
               setTimeout(() => {
-                button.setButtonText("🔄 Actualiser");
+                button.setButtonText(t("settings.refreshVault.button"));
                 button.setDisabled(false);
               }, 2000);
             }
           });
       });
 
-    // Nom personnalisé
+    // Interface language
     new Setting(containerEl)
-      .setName("Nom personnalisé")
-      .setDesc("Sélectionner un nom personnalisé pour l'utilisateur.")
+      .setName(t("settings.language.name"))
+      .setDesc(t("settings.language.desc"))
       .addDropdown((dropdown) => {
-        const options = ["Léo", "Sylvie"];
-        options.forEach((option) => {
-          dropdown.addOption(option, option);
-        });
-        dropdown.setValue(this.plugin.settings.personalName).onChange(async (value) => {
-          this.plugin.settings.personalName = value;
-          // Le vault a reçu une copie des réglages au démarrage : le tenir à jour
-          if (this.plugin.vault) {
-            this.plugin.vault.settings.personalName = value;
-          }
-          await this.plugin.saveSettings();
-        });
+        dropdown
+          .addOption("auto", t("settings.language.auto"))
+          .addOption("en", t("settings.language.en"))
+          .addOption("fr", t("settings.language.fr"))
+          .setValue(this.plugin.settings.language ?? "auto")
+          .onChange(async (value) => {
+            this.plugin.settings.language = value as LanguageSetting;
+            await this.plugin.saveSettings();
+            setLanguage(
+              value as LanguageSetting,
+              (window as any).moment?.locale?.() || navigator.language
+            );
+            // Re-render this tab with the new language. Command names
+            // refresh on the next plugin reload.
+            this.display();
+          });
       });
 
-    // Helper : dropdown listant dynamiquement les fichiers d'une classe
+    // Custom name
+    new Setting(containerEl)
+      .setName(t("settings.personalName.name"))
+      .setDesc(t("settings.personalName.desc"))
+      .addText((text) => {
+        text
+          .setPlaceholder(t("settings.personalName.placeholder"))
+          .setValue(this.plugin.settings.personalName || "")
+          .onChange(async (value) => {
+            this.plugin.settings.personalName = value;
+            // The vault received a copy of the settings at startup: keep it up to date
+            if (this.plugin.vault) {
+              this.plugin.vault.settings.personalName = value;
+            }
+            await this.plugin.saveSettings();
+          });
+      });
+
+    // Helper: dropdown dynamically listing the files of a class
     const addClassDropdown = (
       settingName: string,
       className: string,
@@ -89,17 +112,17 @@ export class CRMSettingTab extends PluginSettingTab {
     ) => {
       new Setting(containerEl)
         .setName(settingName)
-        .setDesc(`Sélectionner le fichier par défaut parmi les ${className}s du vault. Utilisé par les champs configurés avec default: "default${className}".`)
+        .setDesc(t("settings.defaultClassFile.desc", { className }))
         .addDropdown((dropdown) => {
-          // Option courante immédiatement (si le vault n'est pas prêt)
-          dropdown.addOption("", "— aucun —");
+          // Current option immediately (in case the vault is not ready)
+          dropdown.addOption("", t("settings.noneOption"));
           if (value) {
             dropdown.addOption(value, value);
           }
           dropdown.setValue(value);
           dropdown.onChange(onChange);
 
-          // Puis la vraie liste depuis le vault
+          // Then the real list from the vault
           const vault = this.plugin.vault;
           const factory = vault?.getDynamicClassFactory?.();
           if (factory) {
@@ -109,24 +132,24 @@ export class CRMSettingTab extends PluginSettingTab {
                   .map((instance: any) => instance?.getName?.())
                   .filter((name: any): name is string => Boolean(name));
                 dropdown.selectEl.empty();
-                dropdown.addOption("", "— aucun —");
+                dropdown.addOption("", t("settings.noneOption"));
                 names.forEach((name) => dropdown.addOption(name, name));
                 dropdown.setValue(value);
               })
               .catch(() => {
-                // Vault non prêt : on garde l'option courante
+                // Vault not ready: keep the current option
               });
           }
         });
     };
 
     addClassDropdown(
-      "Commercial par défaut",
+      t("settings.defaultCommercial.name"),
       "Commercial",
       this.plugin.settings.defaultCommercial,
       async (value) => {
         this.plugin.settings.defaultCommercial = value;
-        // Le vault a reçu une copie des réglages au démarrage : le tenir à jour
+        // The vault received a copy of the settings at startup: keep it up to date
         if (this.plugin.vault) {
           this.plugin.vault.settings.defaultCommercial = value;
         }
@@ -135,12 +158,12 @@ export class CRMSettingTab extends PluginSettingTab {
     );
 
     addClassDropdown(
-      "Animateur par défaut",
+      t("settings.defaultAnimateur.name"),
       "Animateur",
       this.plugin.settings.defaultAnimateur,
       async (value) => {
         this.plugin.settings.defaultAnimateur = value;
-        // Le vault a reçu une copie des réglages au démarrage : le tenir à jour
+        // The vault received a copy of the settings at startup: keep it up to date
         if (this.plugin.vault) {
           this.plugin.vault.settings.defaultAnimateur = value;
         }
@@ -148,10 +171,10 @@ export class CRMSettingTab extends PluginSettingTab {
       }
     );
 
-    // Dossier des templates
+    // Template folder
     new Setting(containerEl)
-      .setName("Dossier des templates")
-      .setDesc("Chemin vers le dossier contenant les templates.")
+      .setName(t("settings.templatesFolder.name"))
+      .setDesc(t("settings.templatesFolder.desc"))
       .addText((text) => {
         text.setValue(this.plugin.settings.templateFolder).onChange(async (value) => {
           this.plugin.settings.templateFolder = value;
@@ -159,13 +182,13 @@ export class CRMSettingTab extends PluginSettingTab {
         });
       });
 
-    // Dossier de configuration des classes
+    // Class configuration folder
     new Setting(containerEl)
-      .setName("Dossier de configuration des classes")
-      .setDesc("Chemin vers le dossier contenant les fichiers YAML de configuration des classes (ex: Personne.yaml, Institution.yaml).")
+      .setName(t("settings.configFolder.name"))
+      .setDesc(t("settings.configFolder.desc"))
       .addText((text) => {
         text
-          .setPlaceholder("Outils/Obsidian/Config")
+          .setPlaceholder("config")
           .setValue(this.plugin.settings.configPath)
           .onChange(async (value) => {
             this.plugin.settings.configPath = value;
@@ -174,22 +197,22 @@ export class CRMSettingTab extends PluginSettingTab {
       })
       .addButton((button) => {
         button
-          .setButtonText("Recharger les classes")
-          .setTooltip("Recharger les configurations des classes depuis le dossier")
+          .setButtonText(t("settings.reloadClasses.button"))
+          .setTooltip(t("settings.reloadClasses.tooltip"))
           .onClick(async () => {
-            // Réinitialiser le vault avec le nouveau chemin
+            // Re-initialize the vault with the new path
             await this.plugin.initializePlugin();
-            button.setButtonText("✓ Rechargé!");
+            button.setButtonText(t("settings.reloadClasses.done"));
             setTimeout(() => {
-              button.setButtonText("Recharger les classes");
+              button.setButtonText(t("settings.reloadClasses.button"));
             }, 2000);
           });
       });
 
-    // Fichier de données
+    // Data file
     new Setting(containerEl)
-      .setName("Fichier de données")
-      .setDesc("Chemin vers le fichier de données (ex: geo.json).")
+      .setName(t("settings.dataFile.name"))
+      .setDesc(t("settings.dataFile.desc"))
       .addText((text) => {
         text.setValue(this.plugin.settings.dataFile).onChange(async (value) => {
           this.plugin.settings.dataFile = value;
@@ -197,22 +220,22 @@ export class CRMSettingTab extends PluginSettingTab {
         });
       });
 
-    // Section pour les paramètres de formatage
-    containerEl.createEl("h3", { text: "Paramètres de formatage" });
+    // Formatting settings section
+    containerEl.createEl("h3", { text: t("settings.formattingSection") });
 
-    // Format de téléphone
+    // Phone format
     new Setting(containerEl)
-      .setName("Format de téléphone")
-      .setDesc("Format d'affichage des numéros de téléphone.")
+      .setName(t("settings.phoneFormat.name"))
+      .setDesc(t("settings.phoneFormat.desc"))
       .addDropdown((dropdown) => {
         dropdown
-          .addOption("FR", "France (+33)")
-          .addOption("US", "États-Unis (+1)")
-          .addOption("UK", "Royaume-Uni (+44)")
-          .addOption("DE", "Allemagne (+49)")
-          .addOption("ES", "Espagne (+34)")
-          .addOption("IT", "Italie (+39)")
-          .addOption("INTL", "International")
+          .addOption("FR", t("settings.phoneFormat.fr"))
+          .addOption("US", t("settings.phoneFormat.us"))
+          .addOption("UK", t("settings.phoneFormat.uk"))
+          .addOption("DE", t("settings.phoneFormat.de"))
+          .addOption("ES", t("settings.phoneFormat.es"))
+          .addOption("IT", t("settings.phoneFormat.it"))
+          .addOption("INTL", t("settings.phoneFormat.intl"))
           .setValue(this.plugin.settings.phoneFormat || "FR")
           .onChange(async (value) => {
             this.plugin.settings.phoneFormat = value as any;
@@ -220,10 +243,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Format de date
+    // Date format
     new Setting(containerEl)
-      .setName("Format de date")
-      .setDesc("Format d'affichage des dates (ex: DD/MM/YYYY, MM/DD/YYYY).")
+      .setName(t("settings.dateFormat.name"))
+      .setDesc(t("settings.dateFormat.desc"))
       .addText((text) => {
         text
           .setPlaceholder("DD/MM/YYYY")
@@ -234,14 +257,14 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Format de temps
+    // Time format
     new Setting(containerEl)
-      .setName("Format de temps")
-      .setDesc("Format d'affichage des heures.")
+      .setName(t("settings.timeFormat.name"))
+      .setDesc(t("settings.timeFormat.desc"))
       .addDropdown((dropdown) => {
         dropdown
-          .addOption("24h", "24 heures")
-          .addOption("12h", "12 heures (AM/PM)")
+          .addOption("24h", t("settings.timeFormat.24h"))
+          .addOption("12h", t("settings.timeFormat.12h"))
           .setValue(this.plugin.settings.timeFormat || "24h")
           .onChange(async (value) => {
             this.plugin.settings.timeFormat = value as any;
@@ -249,10 +272,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Locale pour les nombres
+    // Number locale
     new Setting(containerEl)
-      .setName("Locale pour les nombres")
-      .setDesc("Locale pour le formatage des nombres (ex: fr-FR, en-US).")
+      .setName(t("settings.numberLocale.name"))
+      .setDesc(t("settings.numberLocale.desc"))
       .addText((text) => {
         text
           .setPlaceholder("fr-FR")
@@ -263,10 +286,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Symbole de devise
+    // Currency symbol
     new Setting(containerEl)
-      .setName("Symbole de devise")
-      .setDesc("Symbole à utiliser pour les montants (ex: €, $, £).")
+      .setName(t("settings.currency.name"))
+      .setDesc(t("settings.currency.desc"))
       .addText((text) => {
         text
           .setPlaceholder("€")
@@ -277,10 +300,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Nom de la propriété de classe
+    // Class property name
     new Setting(containerEl)
-      .setName("Nom de la propriété de classe")
-      .setDesc("Nom de la propriété dans le frontmatter qui indique la classe d'un fichier (par défaut: Classe).")
+      .setName(t("settings.classeProperty.name"))
+      .setDesc(t("settings.classeProperty.desc"))
       .addText((text) => {
         text
           .setPlaceholder("Classe")
@@ -291,16 +314,16 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Aliases de la propriété de classe
+    // Class property aliases
     new Setting(containerEl)
-      .setName("Aliases de la propriété de classe")
-      .setDesc("Noms alternatifs pour la propriété de classe (séparés par des virgules, ex: Classe, Class, Type).")
+      .setName(t("settings.classeAliases.name"))
+      .setDesc(t("settings.classeAliases.desc"))
       .addText((text) => {
         text
           .setPlaceholder("Classe")
           .setValue((this.plugin.settings.classePropertyAliases || ["Classe"]).join(", "))
           .onChange(async (value) => {
-            // Convertir la chaîne en tableau, en supprimant les espaces
+            // Convert the string to an array, trimming spaces
             this.plugin.settings.classePropertyAliases = value
               .split(",")
               .map(alias => alias.trim())
@@ -309,10 +332,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Supprimer les aliases après migration
+    // Delete aliases after migration
     new Setting(containerEl)
-      .setName("Supprimer les aliases après migration")
-      .setDesc("Supprimer automatiquement les anciennes propriétés après migration vers le nouveau format (recommandé).")
+      .setName(t("settings.deleteAliases.name"))
+      .setDesc(t("settings.deleteAliases.desc"))
       .addToggle((toggle) => {
         toggle
           .setValue(this.plugin.settings.deleteAliasesAfterMigration ?? true)
@@ -322,13 +345,13 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Section pour les folder notes
-    containerEl.createEl("h3", { text: "Notes de dossier" });
+    // Folder notes section
+    containerEl.createEl("h3", { text: t("settings.folderNotesSection") });
 
-    // Activer les folder notes
+    // Enable folder notes
     new Setting(containerEl)
-      .setName("Activer les notes de dossier")
-      .setDesc("Créer automatiquement une note pour chaque nouveau dossier.")
+      .setName(t("settings.enableFolderNotes.name"))
+      .setDesc(t("settings.enableFolderNotes.desc"))
       .addToggle((toggle) => {
         toggle
           .setValue(this.plugin.settings.enableFolderNotes)
@@ -338,14 +361,14 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Position de la note
+    // Note position
     new Setting(containerEl)
-      .setName("Position de la note de dossier")
-      .setDesc("Position de la note par rapport au dossier.")
+      .setName(t("settings.folderNotePosition.name"))
+      .setDesc(t("settings.folderNotePosition.desc"))
       .addDropdown((dropdown) => {
         dropdown
-          .addOption("inside", "À l'intérieur (Dossier/Dossier.md)")
-          .addOption("outside", "À l'extérieur (Dossier.md)")
+          .addOption("inside", t("settings.folderNotePosition.inside"))
+          .addOption("outside", t("settings.folderNotePosition.outside"))
           .setValue(this.plugin.settings.folderNotePosition)
           .onChange(async (value) => {
             this.plugin.settings.folderNotePosition = value as 'inside' | 'outside';
@@ -353,10 +376,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Masquer les notes de dossier dans l'arbre
+    // Hide folder notes in the file tree
     new Setting(containerEl)
-      .setName("Masquer les notes de dossier dans l'explorateur")
-      .setDesc("Cacher les notes de dossier dans l'arbre de fichiers.")
+      .setName(t("settings.hideInExplorer.name"))
+      .setDesc(t("settings.hideInExplorer.desc"))
       .addToggle((toggle) => {
         toggle
           .setValue(this.plugin.settings.hideInFileExplorer)
@@ -366,10 +389,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Souligner les dossiers avec note
+    // Underline folders with a note
     new Setting(containerEl)
-      .setName("Souligner les dossiers avec note")
-      .setDesc("Afficher un soulignement sur les noms de dossiers qui ont une note associée.")
+      .setName(t("settings.underlineFolder.name"))
+      .setDesc(t("settings.underlineFolder.desc"))
       .addToggle((toggle) => {
         toggle
           .setValue(this.plugin.settings.underlineFolderWithNote)
@@ -379,13 +402,13 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // ============ Intelligence artificielle (Ollama) ============
-    containerEl.createEl("h3", { text: "Intelligence Artificielle (Ollama)" });
+    // ============ Artificial intelligence (Ollama) ============
+    containerEl.createEl("h3", { text: t("settings.aiSection") });
 
-    // Activer l'IA
+    // Enable the AI
     new Setting(containerEl)
-      .setName("Activer l'assistant IA")
-      .setDesc("Chat latéral et mode agent via Ollama (local). Nécessite un rechargement du plugin après activation/désactivation.")
+      .setName(t("settings.aiEnabled.name"))
+      .setDesc(t("settings.aiEnabled.desc"))
       .addToggle((toggle) => {
         toggle
           .setValue(this.plugin.settings.ollamaEnabled)
@@ -395,10 +418,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // URL Ollama
+    // Ollama URL
     new Setting(containerEl)
-      .setName("URL Ollama")
-      .setDesc("URL de l'API Ollama (ex: http://localhost:11434).")
+      .setName(t("settings.ollamaUrl.name"))
+      .setDesc(t("settings.ollamaUrl.desc"))
       .addText((text) => {
         text
           .setPlaceholder("http://localhost:11434")
@@ -409,10 +432,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Modèle
+    // Model
     new Setting(containerEl)
-      .setName("Modèle")
-      .setDesc("Modèle Ollama avec support des tools/function calling (ex: qwen3:8b, llama3.1).")
+      .setName(t("settings.ollamaModel.name"))
+      .setDesc(t("settings.ollamaModel.desc"))
       .addText((text) => {
         text
           .setPlaceholder("qwen3:8b")
@@ -423,10 +446,10 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Température
+    // Temperature
     new Setting(containerEl)
-      .setName("Température")
-      .setDesc("Créativité du modèle (0.0 = précis, 1.0 = créatif). Recommandé: 0.1.")
+      .setName(t("settings.temperature.name"))
+      .setDesc(t("settings.temperature.desc"))
       .addSlider((slider) => {
         slider
           .setLimits(0, 1, 0.1)
@@ -438,14 +461,14 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Mode d'écriture de l'agent
+    // Agent write mode
     new Setting(containerEl)
-      .setName("Mode d'écriture de l'agent")
-      .setDesc("'Confirmation' : chaque création/modification est proposée avant exécution. 'Auto' : l'agent écrit sans confirmation.")
+      .setName(t("settings.aiWriteMode.name"))
+      .setDesc(t("settings.aiWriteMode.desc"))
       .addDropdown((dropdown) => {
         dropdown
-          .addOption("confirm", "Confirmation (recommandé)")
-          .addOption("auto", "Auto (sans confirmation)")
+          .addOption("confirm", t("settings.aiWriteMode.confirm"))
+          .addOption("auto", t("settings.aiWriteMode.auto"))
           .setValue(this.plugin.settings.aiWriteMode || "confirm")
           .onChange(async (value) => {
             this.plugin.settings.aiWriteMode = value as any;

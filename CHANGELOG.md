@@ -5,6 +5,22 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-18
+
+### 🌍 Bilingual interface (English / French)
+- New 'Interface language' setting: Auto (follows the Obsidian language), English or Français.
+- Every user-facing string (commands, settings, modals, notices, menus, AI chat view) goes through a translation module with complete English and French dictionaries.
+- Command names cleaned up for the community store: no more duplicated 'CRM: CRM:' prefix, no emojis, base strings in English.
+
+### 🤖 AI prompts in English
+- Ollama system prompts and tool descriptions are now written in English and instruct the model to answer in the language of the user's question (works for every language, not just French).
+
+### 🐛 Fixed
+- Class commands ('Open/Create: <Class>') could be missing from the command palette when the configured class folder did not exist: the folder path is now normalized (leading './') with a fallback to the default 'config' folder, shared with the vault itself.
+- Default paths for fresh installs are now neutral: class config folder 'config', template folder 'Templates' (existing installs keep their configured values).
+- Removed a dead code path in class command registration.
+- 'Custom name' is now a free text field instead of a hardcoded dropdown.
+
 ## [1.1.0] - 2026-12-11
 
 ### 🏷️ Renamed to "Markdown CRM"

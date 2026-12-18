@@ -20,7 +20,7 @@ export interface ClassConfig {
 }
 
 /**
- * Configuration d'une propriété
+ * Property configuration
  */
 export interface PropertyConfig {
     type: string;
@@ -35,7 +35,7 @@ export interface PropertyConfig {
 }
 
 /**
- * Entité extraite du texte
+ * Entity extracted from the text
  */
 export interface ExtractedEntity {
     className: string;
@@ -45,7 +45,7 @@ export interface ExtractedEntity {
 }
 
 /**
- * Résultat de l'extraction
+ * Extraction result
  */
 export interface ExtractionResult {
     entities: ExtractedEntity[];
@@ -54,7 +54,7 @@ export interface ExtractionResult {
 }
 
 /**
- * Requête d'extraction
+ * Extraction request
  */
 export interface ExtractionRequest {
     text: string;
@@ -75,7 +75,7 @@ export interface OllamaOptions {
 }
 
 /**
- * Réponse de l'API Ollama
+ * Ollama API response
  */
 export interface OllamaResponse {
     model: string;
@@ -92,7 +92,7 @@ export interface OllamaResponse {
 }
 
 /**
- * Réponse structurée attendue de Ollama pour l'extraction
+ * Structured response expected from Ollama for the extraction
  */
 export interface OllamaExtractionResponse {
     entities: Array<{

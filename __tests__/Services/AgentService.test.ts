@@ -199,7 +199,7 @@ describe('AgentService', () => {
                 classe: 'Personne', nom: 'Marie Martin', proprietes: { email: 'a@b.fr' }
             }));
             expect(result.error).toBeDefined();
-            expect(result.error).toContain('rattachée à un parent');
+            expect(result.error).toContain('must be attached to a parent');
             expect(mockVault.createFile).not.toHaveBeenCalled();
             // Pas de confirmation demandée pour une création vouée à mal se ranger
             expect(confirmCalls).toHaveLength(0);
@@ -212,7 +212,7 @@ describe('AgentService', () => {
                 proprietes: { postes: [{ institution: '[[Institution Fantôme]]', poste: 'Directrice' }] }
             }));
             expect(result.error).toBeDefined();
-            expect(result.error).toContain('n\'existe pas dans le vault');
+            expect(result.error).toContain('does not exist in the vault');
             expect(mockVault.createFile).not.toHaveBeenCalled();
         });
 
@@ -241,7 +241,7 @@ describe('AgentService', () => {
                 nom: 'Marie Martin',
                 proprietes: { lieu: '[[Nulle Part]]' }
             }));
-            expect(ko.error).toContain('n\'existe pas dans le vault');
+            expect(ko.error).toContain('does not exist in the vault');
         });
     });
 
@@ -354,7 +354,7 @@ describe('AgentService', () => {
                 })
             };
             const final = await agent.runAgentLoop(mockOllama, messages);
-            expect(final).toContain('limite');
+            expect(final).toContain('action limit');
             expect(mockOllama.chat).toHaveBeenCalledTimes(8);
         });
 
@@ -380,7 +380,7 @@ describe('AgentService', () => {
             expect(final).toContain('Jean Dupont');
             expect(onRestart).toHaveBeenCalledTimes(1);
             // Le rappel est dans l'historique
-            const reminder = messages.find((m: any) => m.role === 'user' && String(m.content).startsWith('Rappel'));
+            const reminder = messages.find((m: any) => m.role === 'user' && String(m.content).startsWith('Reminder'));
             expect(reminder).toBeDefined();
         });
 
@@ -416,9 +416,9 @@ describe('AgentService', () => {
             expect(final).toContain('Bertrand Lachat');
             expect(onRestart).toHaveBeenCalledTimes(1);
             // Le rappel "creuse" demande d'autres mots-clés, pas juste "chercher d'abord"
-            const reminder = messages.find((m: any) => m.role === 'user' && String(m.content).startsWith('Rappel'));
+            const reminder = messages.find((m: any) => m.role === 'user' && String(m.content).startsWith('Reminder'));
             expect(reminder).toBeDefined();
-            expect(String(reminder.content)).toContain('autres mots-clés');
+            expect(String(reminder.content)).toContain('other keywords');
         });
 
         it('accepte une absence affirmée après 2 recherches (pas de relance)', async () => {

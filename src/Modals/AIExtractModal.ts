@@ -1,9 +1,10 @@
 import { App, Modal, Notice, Setting } from 'obsidian';
 import { Vault } from 'markdown-crm';
 import { ExtractedEntity, ExtractionResult } from '../Services/IA';
+import { t } from '../i18n';
 
 /**
- * Modal pour valider et compléter les entités extraites par l'IA
+ * Modal to validate and complete the entities extracted by the AI
  */
 export class AIExtractModal extends Modal {
     private result: ExtractionResult;
@@ -23,8 +24,8 @@ export class AIExtractModal extends Modal {
         this.result = result;
         this.onConfirm = onConfirm;
         this.entities = [...result.entities];
-        
-        // Initialiser les entités modifiées
+
+        // Initialize the edited entities
         this.entities.forEach((entity, index) => {
             this.editedEntities.set(index, { ...entity, properties: { ...entity.properties } });
         });
@@ -35,61 +36,61 @@ export class AIExtractModal extends Modal {
         contentEl.empty();
         contentEl.addClass('ai-extract-modal');
 
-        // Titre
-        contentEl.createEl('h2', { text: '🤖 Extraction IA - Validation' });
+        // Title
+        contentEl.createEl('h2', { text: t('aiExtract.title') });
 
-        // Afficher une erreur si présente
+        // Show an error when present
         if (this.result.error) {
             const errorDiv = contentEl.createDiv({ cls: 'ai-extract-error' });
-            errorDiv.createEl('p', { 
-                text: `❌ ${this.result.error}`,
+            errorDiv.createEl('p', {
+                text: this.result.error,
                 cls: 'error-message'
             });
-            
+
             new Setting(contentEl)
                 .addButton(btn => btn
-                    .setButtonText('Fermer')
+                    .setButtonText(t('common.close'))
                     .onClick(() => this.close())
                 );
             return;
         }
 
-        // Afficher les entités extraites
+        // Show the extracted entities
         if (this.entities.length === 0) {
-            contentEl.createEl('p', { 
-                text: 'Aucune entité détectée dans le texte.',
+            contentEl.createEl('p', {
+                text: t('aiExtract.noEntities'),
                 cls: 'no-entities'
             });
-            
+
             new Setting(contentEl)
                 .addButton(btn => btn
-                    .setButtonText('Fermer')
+                    .setButtonText(t('common.close'))
                     .onClick(() => this.close())
                 );
             return;
         }
 
-        // En-tête
+        // Header
         const header = contentEl.createDiv({ cls: 'ai-extract-header' });
-        header.createEl('p', { 
-            text: `${this.entities.length} entité(s) détectée(s). Vérifiez et complétez les informations ci-dessous :` 
+        header.createEl('p', {
+            text: t('aiExtract.header', { count: this.entities.length })
         });
 
-        // Afficher chaque entité
+        // Show each entity
         this.entities.forEach((entity, index) => {
             this.renderEntity(contentEl, entity, index);
         });
 
-        // Boutons d'action
+        // Action buttons
         const actions = contentEl.createDiv({ cls: 'ai-extract-actions' });
-        
+
         new Setting(actions)
             .addButton(btn => btn
-                .setButtonText('Annuler')
+                .setButtonText(t('common.cancel'))
                 .onClick(() => this.close())
             )
             .addButton(btn => btn
-                .setButtonText('Créer les entités')
+                .setButtonText(t('aiExtract.createEntities'))
                 .setCta()
                 .onClick(async () => {
                     await this.handleConfirm();
@@ -99,30 +100,30 @@ export class AIExtractModal extends Modal {
 
     private renderEntity(containerEl: HTMLElement, entity: ExtractedEntity, index: number) {
         const entityContainer = containerEl.createDiv({ cls: 'ai-entity-container' });
-        
-        // En-tête de l'entité
+
+        // Entity header
         const entityHeader = entityContainer.createDiv({ cls: 'ai-entity-header' });
-        entityHeader.createEl('h3', { 
+        entityHeader.createEl('h3', {
             text: `${entity.className}`,
             cls: 'ai-entity-title'
         });
-        
-        // Score de confiance
+
+        // Confidence score
         const confidence = Math.round(entity.confidence * 100);
-        const confidenceEl = entityHeader.createEl('span', { 
-            text: `${confidence}% confiance`,
+        const confidenceEl = entityHeader.createEl('span', {
+            text: t('aiExtract.confidence', { confidence }),
             cls: 'ai-entity-confidence'
         });
         confidenceEl.style.backgroundColor = this.getConfidenceColor(entity.confidence);
 
-        // Checkbox pour activer/désactiver cette entité
+        // Checkbox to enable/disable this entity
         const checkboxSetting = new Setting(entityContainer)
-            .setName('Créer cette entité')
+            .setName(t('aiExtract.createThisEntity'))
             .addToggle(toggle => toggle
                 .setValue(true)
                 .onChange(enabled => {
                     if (!enabled) {
-                        // Marquer l'entité comme désactivée
+                        // Mark the entity as disabled
                         this.editedEntities.delete(index);
                     } else {
                         this.editedEntities.set(index, this.entities[index]);
@@ -130,9 +131,9 @@ export class AIExtractModal extends Modal {
                 })
             );
 
-        // Propriétés
+        // Properties
         const propsContainer = entityContainer.createDiv({ cls: 'ai-entity-properties' });
-        
+
         const editedEntity = this.editedEntities.get(index);
         if (!editedEntity) return;
 
@@ -140,14 +141,14 @@ export class AIExtractModal extends Modal {
             new Setting(propsContainer)
                 .setName(key)
                 .addText(text => {
-                    const displayValue = typeof value === 'object' 
-                        ? JSON.stringify(value) 
+                    const displayValue = typeof value === 'object'
+                        ? JSON.stringify(value)
                         : String(value);
-                    
+
                     text
                         .setValue(displayValue)
                         .onChange(newValue => {
-                            // Mettre à jour la propriété éditée
+                            // Update the edited property
                             const entity = this.editedEntities.get(index);
                             if (entity) {
                                 entity.properties[key] = newValue;
@@ -156,12 +157,12 @@ export class AIExtractModal extends Modal {
                 });
         });
 
-        // Bouton pour ajouter une propriété
+        // Button to add a property
         new Setting(propsContainer)
-            .setName('Ajouter une propriété')
+            .setName(t('aiExtract.addProperty'))
             .addButton(btn => btn
                 .setButtonText('+')
-                .setTooltip('Ajouter une nouvelle propriété')
+                .setTooltip(t('aiExtract.addPropertyTooltip'))
                 .onClick(() => {
                     this.showAddPropertyModal(index);
                 })
@@ -175,12 +176,12 @@ export class AIExtractModal extends Modal {
     }
 
     private showAddPropertyModal(entityIndex: number) {
-        // Pour l'instant, on utilise un prompt simple
-        // TODO: Créer un modal dédié avec la liste des propriétés disponibles
-        const propName = prompt('Nom de la propriété :');
+        // For now, a simple prompt
+        // TODO: a dedicated modal with the list of available properties
+        const propName = prompt(t('aiExtract.propertyNamePrompt'));
         if (!propName) return;
 
-        const propValue = prompt('Valeur de la propriété :');
+        const propValue = prompt(t('aiExtract.propertyValuePrompt'));
         if (propValue === null) return;
 
         const entity = this.editedEntities.get(entityIndex);
@@ -193,18 +194,18 @@ export class AIExtractModal extends Modal {
 
     private async handleConfirm() {
         const validEntities = Array.from(this.editedEntities.values());
-        
+
         if (validEntities.length === 0) {
-            new Notice('Aucune entité sélectionnée');
+            new Notice(t('aiExtract.noEntitySelected'));
             return;
         }
 
         try {
             await this.onConfirm(validEntities);
-            new Notice(`✅ ${validEntities.length} entité(s) créée(s)`);
+            new Notice(t('aiExtract.entitiesCreated', { count: validEntities.length }));
             this.close();
         } catch (error: any) {
-            new Notice(`❌ Erreur: ${error.message}`);
+            new Notice(t('aiExtract.createError', { message: error.message }));
             console.error('Error creating entities:', error);
         }
     }

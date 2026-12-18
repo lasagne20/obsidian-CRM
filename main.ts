@@ -12,6 +12,7 @@ import { collectMailRecipients, MailRecipient } from 'src/Services/Mail/MailReci
 import { ThunderbirdBridge } from 'src/Services/Mail/ThunderbirdBridge';
 import { OllamaService, AgentService } from 'src/Services/IA';
 import { AIChatView, VIEW_TYPE_AI_CHAT } from 'src/Views/AIChatView';
+import { t, setLanguage, LanguageSetting } from 'src/i18n';
 
 // The CRM map display (DynamicMap) expects Leaflet as a global `L`
 (window as any).L = L;
@@ -39,17 +40,22 @@ interface Settings extends ISettings {
   classePropertyAliases: string[];
   deleteAliasesAfterMigration: boolean;
   tooltipType: "title" | "aria-label" | "both" | undefined;
+  // UI language: 'auto' follows the Obsidian locale
+  language: LanguageSetting;
 }
  
+// Public defaults: neutral paths for a fresh install. The class config
+// folder matches the library default ("config" at vault root). Existing
+// installs keep their configured values from data.json.
 const DEFAULT_SETTINGS: Settings = {
-  templateFolder: "Outils/Obsidian/Templates",
-  dataFile: "Outils/Obsidian/Data/geo.json",
-  personalName: "Léo",
+  templateFolder: "Templates",
+  dataFile: "",
+  personalName: "",
   defaultCommercial: "",
   defaultAnimateur: "",
   tooltipType: "aria-label",
   additionalFiles: [],
-  configPath: "Outils/Obsidian/Config",
+  configPath: "config",
   enableFolderNotes: true,
   folderNotePosition: 'inside',
   hideInFileExplorer: true,
@@ -69,6 +75,7 @@ const DEFAULT_SETTINGS: Settings = {
   timeFormat: '24h',
   numberLocale: 'fr-FR',
   currencySymbol: '€',
+  language: 'auto',
 };
 
 export default class CRM extends Plugin {
@@ -77,14 +84,14 @@ export default class CRM extends Plugin {
   public settings: Settings = DEFAULT_SETTINGS;
   private currentFilePath: string | null = null;
   private currentDisplayGeneration: number = 0;
-  // Version du vault : incrémentée à chaque changement de métadonnées,
-  // création, renommage ou suppression de fichier. Comparée à la version
-  // mémorisée au rendu d'une fiche pour ne PAS reconstruire un affichage
-  // encore valide (retour sur un onglet resté ouvert).
+  // Vault version: incremented on every metadata change and file
+  // create, rename or delete. Compared against the version recorded
+  // when a note was rendered, to avoid rebuilding a display that is
+  // still valid (coming back to a tab that stayed open).
   private vaultMetadataVersion: number = 0;
-  // Version du vault au moment du rendu, par chemin de fiche
+  // Vault version at render time, per note path
   private renderedDisplayVersions = new Map<string, number>();
-  // Second passage différé du refresh (cf. setDisplayRefreshCallback)
+  // Deferred second pass of the refresh (see setDisplayRefreshCallback)
   private displayRefreshSecondPassTimer: ReturnType<typeof setTimeout> | null = null;
   private folderManager: FileFolderManager | null = null;
   private classFileModals: ClassFileModals | null = null;
@@ -101,9 +108,9 @@ export default class CRM extends Plugin {
     // Load settings first
     await this.loadSettings();
 
-    // Blocs ```crm-display``` : dashboards YAML (tables, circles...) dans
-    // n'importe quel fichier, sans fichier courant. Enregistré tôt : le
-    // processeur s'applique aux vues rendues après coup.
+    // ```crm-display``` blocks: YAML dashboards (tables, circles...) in
+    // any file, without a current file. Registered early: the processor
+    // applies to views rendered afterwards.
     this.registerMarkdownCodeBlockProcessor("crm-display", (source: string, el: HTMLElement) => {
       this.renderCrmDisplayBlock(source, el);
     });
@@ -120,7 +127,7 @@ export default class CRM extends Plugin {
   async initializePlugin() {
     
     // Show loading notice
-    const loadingNotice = new Notice("🔄 Chargement de markdown-crm en cours...", 0);
+    const loadingNotice = new Notice(t('loading.title'), 0);
     
     // Initialize the ObsidianApp adapter with settings
     this.obsidianApp = new ObsidianApp(this.app, this.settings);
@@ -129,14 +136,13 @@ export default class CRM extends Plugin {
     this.obsidianApp.setDisplayRefreshCallback(() => {
       this.forceDisplayRefresh();
 
-      // Tempête de réindexation : une action qui renomme un fichier puis
-      // écrit ses métadonnées (fusion) déclenche renommage, écriture, puis
-      // (folder-notes) déplacement du fichier dans son dossier ~500 ms
-      // plus tard. Le rendu immédiat peut lire un metadataCache encore
-      // périmé — et ce rendu serait ensuite épinglé par le court-circuit
-      // de version (plus aucun événement vault ensuite = jamais
-      // reconstruit). Un second passage forcé ~2 s plus tard reconstruit
-      // l'affichage avec le cache stabilisé.
+      // Reindexing storm: an action that renames a file then writes its
+      // metadata (merge) triggers rename, write, then (folder-notes) the
+      // file move into its folder ~500 ms later. The immediate render can
+      // read a stale metadataCache — and that render would then be pinned
+      // by the version short-circuit (no further vault event = never
+      // rebuilt). A forced second pass ~2 s later rebuilds the display
+      // with the stabilized cache.
       if (this.displayRefreshSecondPassTimer) {
         clearTimeout(this.displayRefreshSecondPassTimer);
       }
@@ -151,20 +157,23 @@ export default class CRM extends Plugin {
       (Vault as any).classes = {};
     }
     
+    // Resolve the class config folder (normalize "./", fallback to "config")
+    const configPath = this.resolveConfigPath();
+
     // Initialize the Vault with the adapter
     this.vault = new Vault(this.obsidianApp, {
       templateFolder: this.settings.templateFolder,
       personalName: this.settings.personalName,
       defaultCommercial: this.settings.defaultCommercial,
       defaultAnimateur: this.settings.defaultAnimateur,
-      configPath: this.settings.configPath
+      configPath: configPath
     });
 
     // Load class names from YAML config files
     const knownClasses = await this.loadClassNamesFromConfig();
     this.loadedClassNames = knownClasses; // Store for settings display
 
-    // Initialize AI services (Ollama + agent branché sur l'API markdown-crm)
+    // Initialize AI services (Ollama + agent wired to the markdown-crm API)
     if (this.settings.ollamaEnabled) {
       this.ollamaService = new OllamaService({
         url: this.settings.ollamaUrl,
@@ -174,20 +183,20 @@ export default class CRM extends Plugin {
       this.agentService = new AgentService(this.vault, knownClasses);
       this.agentService.setWriteMode(this.settings.aiWriteMode);
 
-      // Fenêtre de chat IA (sidebar droit)
+      // AI chat view (right sidebar)
       this.registerView(VIEW_TYPE_AI_CHAT, (leaf) => new AIChatView(leaf, () => ({
         agent: this.agentService,
         ollama: this.ollamaService
       })));
-      this.addRibbonIcon('bot', 'Assistant CRM', () => this.activateAIChat());
+      this.addRibbonIcon('bot', t('commands.openAiChat'), () => this.activateAIChat());
       this.addCommand({
         id: 'open-ai-chat',
-        name: '🤖 Assistant CRM (chat)',
+        name: t('commands.openAiChat'),
         callback: () => this.activateAIChat()
       });
       this.addCommand({
         id: 'test-ollama-connection',
-        name: '🤖 Tester la connexion Ollama',
+        name: t('commands.testOllama'),
         callback: async () => {
           await this.ollamaService?.testConnection();
         }
@@ -197,7 +206,7 @@ export default class CRM extends Plugin {
     for (const className of knownClasses) {
       this.addCommand({
         id: `open-${className.toLowerCase()}`,
-        name: `Ouvrir/Créer: ${className}`,
+        name: t('commands.openOrCreate', { className }),
         callback: async () => {
           await this.classFileModals?.openClassFileSuggester(className, async (file) => {
             if (file) {
@@ -213,50 +222,50 @@ export default class CRM extends Plugin {
     }
     
 
-    // Capture d'emails : coller un fil de mails et l'enregistrer dans la
-    // propriété `suivie` du fichier correspondant du vault
+    // Email capture: paste an email thread and store it in the `suivie`
+    // property of the matching note in the vault
     this.addCommand({
       id: 'capture-emails',
-      name: 'CRM: Enregistrer des emails',
+      name: t('commands.captureEmails'),
       callback: () => {
         new EmailCaptureModal(this.app, this.vault, this.settings, this.obsidianApp).open();
       }
     });
 
-    // Pont HTTP pour l'extension Thunderbird « Obsidian CRM Bridge » :
-    // l'extension sonde 127.0.0.1:4590 et ouvre la fenêtre de composition
+    // HTTP bridge for the Thunderbird extension "Obsidian CRM Bridge":
+    // the extension probes 127.0.0.1:4590 and opens the compose window
     this.mailBridge = new ThunderbirdBridge();
     this.mailBridge.start();
 
-    // Envoyer un mail au contact de la fiche courante : template au
-    // choix, corps éditable, réponse dans le fil existant si possible,
-    // entrée de suivi loggée automatiquement. Depuis une Action ou une
-    // Institution, un fuzzy modal propose les personnes liées (fiche
-    // courante incluse) avec sélection multiple.
+    // Send an email to the current note's contact: pick a template, edit
+    // the body, reply in the existing thread when possible, and log a
+    // follow-up entry automatically. From an Action or an Institution, a
+    // fuzzy modal lists the related people (current note included) with
+    // multi-select.
     this.addCommand({
       id: 'crm-send-mail',
-      name: 'CRM: Envoyer un mail au contact courant',
+      name: t('commands.sendMail'),
       hotkeys: [{ modifiers: ['Ctrl'], key: 'm' }],
       callback: async () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) {
-          new Notice('Aucun fichier actif.');
+          new Notice(t('mail.noActiveFile'));
           return;
         }
         const fiche = await (this.vault as any).getFromLink(activeFile.path);
         if (!fiche) {
-          new Notice('Le fichier actif n\'est pas une fiche CRM.');
+          new Notice(t('mail.notCrmFile'));
           return;
         }
         const recipients = await collectMailRecipients(this.app, this.vault, fiche);
         const withEmail = recipients.filter((r) => r.email);
         if (!withEmail.length) {
-          new Notice('Aucun destinataire avec adresse email trouvé pour cette fiche.');
+          new Notice(t('mail.noRecipients'));
           return;
         }
-        // Un seul destinataire : modal d'envoi direct. Plusieurs :
-        // MultiSelectFromListModal standard du plugin (Espace pour
-        // cocher, Entrée pour valider)
+        // Single recipient: direct send modal. Several: the plugin's
+        // standard MultiSelectFromListModal (Space to check, Enter to
+        // confirm)
         const openMailModal = (chosen: MailRecipient[]) => {
           if (!chosen.length) { return; }
           new SendMailModal(this.app, this.vault, chosen, this.mailBridge!).open();
@@ -269,17 +278,17 @@ export default class CRM extends Plugin {
             withEmail,
             openMailModal,
             (r) => `${r.name} <${r.email}>`,
-            'Choisir les destinataires (Ctrl+Space pour cocher, Entrée pour valider)'
+            t('mail.chooseRecipients')
           ).open();
         }
       }
     });
 
-    // Gestion des templates de mail (classe TemplateMail) : recherche
-    // et création avec la même barre unifiée que les autres classes
+    // Email template management (TemplateMail class): search and create
+    // with the same unified bar as the other classes
     this.addCommand({
       id: 'crm-manage-mail-templates',
-      name: 'CRM: Gérer les templates de mail',
+      name: t('commands.manageTemplates'),
       hotkeys: [{ modifiers: ['Ctrl'], key: 't' }],
       callback: async () => {
         await this.classFileModals?.openClassFileSuggester('TemplateMail', async (file) => {
@@ -355,13 +364,12 @@ export default class CRM extends Plugin {
         this.renderedDisplayVersions.delete(oldPath);
         this.folderManager?.onFileRenamed(file, oldPath);
 
-        // Signaler à la lib tout déplacement de fichier fait HORS d'elle
-        // (glisser-déposer dans l'explorateur, renommage du dossier d'une
-        // folder-note par FileFolderManager 500 ms après le renommage de la
-        // note, synchronisation...). Sans ça, l'instance de classe en cache
-        // référence un chemin mort : chaque édition suivante échoue
-        // ("File not found" avalé par le widget) et l'affichage paraît gelé
-        // jusqu'au redémarrage d'Obsidian.
+        // Tell the library about any file move made OUTSIDE of it
+        // (drag-and-drop in the explorer, folder-note folder rename by
+        // FileFolderManager 500 ms after the note rename, sync...).
+        // Without this, the cached class instance references a dead path:
+        // every subsequent edit fails ("File not found" swallowed by the
+        // widget) and the display appears frozen until Obsidian restarts.
         if (file instanceof TFile) {
           const handleExternalRename = (this.vault as any).handleExternalRename;
           if (typeof handleExternalRename === 'function') {
@@ -378,11 +386,11 @@ export default class CRM extends Plugin {
       })
     );
 
-    // Refresh des blocs crm-display quand le contenu du vault change
-    // (édition d'une fiche, renommage...), débouncé pour ne pas re-render
-    // à chaque frappe. Chaque changement incrémente aussi la version du
-    // vault : les affichages de fiches (tables...) seront reconstruits
-    // à la prochaine activation seulement si quelque chose a changé.
+    // Refresh the crm-display blocks when the vault content changes
+    // (note edit, rename...), debounced to avoid re-rendering on every
+    // keystroke. Each change also increments the vault version: note
+    // displays (tables...) will be rebuilt on the next activation only
+    // if something changed.
     this.registerEvent(
       this.app.metadataCache.on("changed", () => {
         this.vaultMetadataVersion++;
@@ -394,10 +402,10 @@ export default class CRM extends Plugin {
     // Initial replacement
     await this.replaceMetadataContainer();
 
-    // Rendu des blocs crm-display affichés pendant le chargement : les
-    // vues markdown ouvertes au démarrage s'affichent avant que le vault
-    // existe ; leurs blocs sont enregistrés avec un message d'attente et
-    // doivent être re-rendus maintenant qu'on est prêt.
+    // Render the crm-display blocks shown during loading: the markdown
+    // views open at startup render before the vault exists; their blocks
+    // were registered with a waiting message and must be re-rendered now
+    // that everything is ready.
     this.scheduleDashboardRefresh();
 
     // Hide loading notice and show ready notice
@@ -405,9 +413,9 @@ export default class CRM extends Plugin {
 
   }
   /**
-   * Rafraîchissement forcé de l'affichage de la vue active : retire le
-   * rendu existant (le court-circuit de version ne s'applique alors plus)
-   * et reconstruit le display de la fiche courante.
+   * Force a refresh of the active view's display: removes the existing
+   * rendering (the version short-circuit no longer applies) and rebuilds
+   * the current note's display.
    */
   private forceDisplayRefresh(): void {
     // Force removal of existing display before refresh
@@ -433,15 +441,15 @@ export default class CRM extends Plugin {
     if (!file) return;
 
     // Check if we're still on the same file - if so, check if display still exists
-    // Rendu déjà présent, pour CE fichier, et vault inchangé depuis ce
-    // rendu : pas de reconstruction. Le DOM d'une feuille reste vivante
-    // quand on change d'onglet : revenir sur une fiche à plusieurs tables
-    // relançait un getDisplay complet (re-scan du vault, plusieurs
-    // secondes) pour rien. Le tag data-crm-file est indispensable :
-    // changer de fichier dans le MÊME onglet laisse l'affichage du
-    // fichier précédent dans le DOM — sans lui, revenir sur une fiche
-    // déjà rendue (version correspondante) affichait le display d'un
-    // autre fichier. Si le vault a changé entre-temps, on reconstruit.
+    // Rendering already present, for THIS file, and vault unchanged since
+    // that render: skip the rebuild. A leaf's DOM stays alive across tab
+    // switches: coming back to a note with several tables used to relaunch
+    // a full getDisplay (whole-vault re-scan, several seconds) for
+    // nothing. The data-crm-file tag is essential: switching files in the
+    // SAME tab leaves the previous file's display in the DOM — without
+    // it, coming back to an already rendered note (matching version)
+    // showed another file's display. If the vault changed in between, we
+    // rebuild.
     const existingDisplayCheck =
       activeView.contentEl.querySelector('.crm-custom-display') as HTMLElement | null;
     if (existingDisplayCheck
@@ -508,8 +516,8 @@ export default class CRM extends Plugin {
       const wrapper = document.createElement('div');
       wrapper.addClass('crm-custom-display');
       wrapper.appendChild(customDisplay);
-      // Tag le rendu avec son fichier : le court-circuit de retour sur
-      // la fiche ne s'applique qu'à un affichage de CE fichier
+      // Tag the rendering with its file: the come-back-to-note
+      // short-circuit only applies to a display of THIS file
       wrapper.dataset.crmFile = file.path;
 
       // Insert after the hidden metadata container
@@ -517,41 +525,40 @@ export default class CRM extends Plugin {
 
       // Remember the current file path
       this.currentFilePath = file.path;
-      // Version du vault capturée pour ce rendu : le prochain passage
-      // sur cette fiche skippera la reconstruction tant que rien
-      // n'a changé dans le vault
+      // Vault version captured for this render: the next visit to this
+      // note will skip the rebuild as long as nothing changed in the vault
       this.renderedDisplayVersions.set(file.path, this.vaultMetadataVersion);
 
     } catch (error) {
-      console.error("❌ Error replacing metadata container:", error);
+      console.error("Error replacing metadata container:", error);
       this.currentFilePath = null;
     }
   }
 
   /**
-   * Rend un bloc ```crm-display``` : YAML au même format que display.items
-   * (type: table/circle/line..., source.class, conditions, groupBy...),
-   * sans fichier courant. Les erreurs (YAML invalide...) s'affichent dans
-   * le bloc au lieu de casser la vue.
+   * Render a ```crm-display``` block: YAML in the same format as
+   * display.items (type: table/circle/line..., source.class, conditions,
+   * groupBy...), without a current file. Errors (invalid YAML...) show
+   * inside the block instead of breaking the view.
    */
   private renderCrmDisplayBlock(source: string, el: HTMLElement): void {
-    // Le bloc est créé et enregistré MÊME si le vault n'est pas prêt :
-    // à l'ouverture d'Obsidian, les vues markdown rendent avant que
-    // initializePlugin() ait créé le vault. Sans enregistrement, ces
-    // blocs restaient bloqués sur "en cours de chargement..." pour
-    // toujours. initializePlugin() les re-rend une fois prêt.
+    // The block is created and registered EVEN if the vault is not ready:
+    // at Obsidian startup, markdown views render before initializePlugin()
+    // has created the vault. Without registration, these blocks stayed
+    // stuck on "loading..." forever. initializePlugin() re-renders them
+    // once ready.
     const block = document.createElement('div');
     block.className = 'crm-dashboard-block';
     el.appendChild(block);
 
-    // Nettoyage des blocs détruits (changement de vue, re-render markdown)
+    // Clean up destroyed blocks (view switch, markdown re-render)
     this.dashboardBlocks = this.dashboardBlocks.filter(b => b.el.isConnected);
     this.dashboardBlocks.push({ el: block, source });
 
     if (!this.vault) {
       const loading = document.createElement('div');
       loading.className = 'crm-dashboard-error';
-      loading.textContent = 'crm-display : markdown-crm est encore en cours de chargement...';
+      loading.textContent = t('dashboard.pluginLoading');
       block.appendChild(loading);
       return;
     }
@@ -560,14 +567,14 @@ export default class CRM extends Plugin {
   }
 
   /**
-   * Rend un bloc crm-display avec un indicateur de chargement : le rendu
-   * peut être long (gros tableaux, relatedClass) ; il cède le thread à
-   * intervalles réguliers (lib), l'indicateur disparait une fois terminé.
+   * Render a crm-display block with a loading indicator: rendering can be
+   * slow (large tables, relatedClass); it yields the thread at regular
+   * intervals (lib), and the indicator disappears once done.
    */
   private renderDashboardIntoBlock(block: HTMLElement, source: string): void {
     const loading = document.createElement('div');
     loading.className = 'crm-dashboard-loading';
-    loading.textContent = 'Chargement du bloc crm-display...';
+    loading.textContent = t('dashboard.blockLoading');
     block.appendChild(loading);
 
     new DashboardRenderer(this.vault)
@@ -575,13 +582,13 @@ export default class CRM extends Plugin {
       .then(() => loading.remove())
       .catch((error: any) => {
         loading.remove();
-        console.error('crm-display : erreur de rendu', error);
+        console.error('crm-display: render error', error);
       });
   }
 
   /**
-   * Re-render débouncé des blocs crm-display encore présents dans le DOM
-   * après un changement de métadonnées dans le vault.
+   * Debounced re-render of the crm-display blocks still present in the
+   * DOM after a metadata change in the vault.
    */
   private scheduleDashboardRefresh(): void {
     if (!this.vault) { return; }
@@ -603,36 +610,33 @@ export default class CRM extends Plugin {
   addContextMenuOption(menu: Menu, file: TAbstractFile | null) {
     menu.addItem((item) =>
       item
-        .setTitle("Rafraichir l'objet")
+        .setTitle(t('menu.refreshObject'))
         .setIcon("refresh-ccw")
         .onClick(async () => {
           if (!file || !(file instanceof TFile)) {
             return;
-          } 
-          
-          
+          }
+
+
           try {
             // Get the classe instance from the vault
             const iFile = this.obsidianApp.toIFile(file);
-            
+
             const classe = await this.vault.getFromFile(iFile);
-            
+
             if (classe) {
               const pathBefore = file.path;
               await classe.update();
-              // Notice honnête : "succès" même quand le fichier mal placé
-              // n'a bougé nulle part rendait les refresh silencieux
-              // incompréhensibles (destination existante, parent manquant...)
+              // Honest notice: reporting "success" even when a misplaced
+              // file did not move anywhere made silent refreshes
+              // incomprehensible (existing destination, missing parent...)
               const pathAfter = (classe as any).getPath?.() || file.path;
               if (pathAfter !== pathBefore) {
-                this.obsidianApp.sendNotice(`Objet rafraîchi et rangé : ${pathAfter}`);
+                this.obsidianApp.sendNotice(t('menu.refreshedFiled', { path: pathAfter }));
               } else if (await (classe as any).hasUnresolvedParent?.()) {
-                this.obsidianApp.sendNotice(
-                  "Objet rafraîchi mais non rangé : aucun parent résolu " +
-                  "(la propriété parent n'est pas remplie ou ne pointe vers aucun fichier existant)"
-                );
+                this.obsidianApp.sendNotice(t('menu.refreshedNotFiled'));
               } else {
-                this.obsidianApp.sendNotice("Objet rafraîchi avec succès");
+                this.obsidianApp.sendNotice(t('menu.refreshed'));
               }
 
               // Log display if available
@@ -640,21 +644,21 @@ export default class CRM extends Plugin {
               if (display) {
               }
             } else {
-              console.warn("⚠️ No classe found for file:", file.path);
-              this.obsidianApp.sendNotice("Aucune classe trouvée pour ce fichier");
+              console.warn("No classe found for file:", file.path);
+              this.obsidianApp.sendNotice(t('menu.noClass'));
             }
           } catch (error) {
-            console.error('❌ Erreur lors du rafraîchissement:', error);
-            this.obsidianApp.sendNotice("Erreur lors du rafraîchissement");
+            console.error('Error while refreshing:', error);
+            this.obsidianApp.sendNotice(t('menu.refreshError'));
           }
         })
     );
 
-    // Imprimer : ouvre le fichier puis imprime son rendu (display CRM
-    // inclus) via une fenêtre dédiée et le dialogue système
+    // Print: open the file then print its rendering (CRM display
+    // included) via a dedicated window and the system print dialog
     menu.addItem((item) =>
       item
-        .setTitle("Imprimer")
+        .setTitle(t('menu.print'))
         .setIcon("printer")
         .onClick(async () => {
           if (!file || !(file instanceof TFile)) {
@@ -666,25 +670,25 @@ export default class CRM extends Plugin {
   }
 
   /**
-   * Ouvre le fichier dans la vue active, attend son rendu (display CRM
-   * inclus), puis imprime le contenu de la fiche via une fenêtre dédiée :
-   * le rendu y est copié avec les styles de l'app (thème + plugin) et le
-   * dialogue d'impression système se lance dessus — seule la fiche est
-   * imprimée, pas l'interface Obsidian. window.open est bloqué hors clic
-   * direct (le user gesture est perdu après les awaits) ; on passe donc
-   * par une BrowserWindow Electron, avec repli sur un iframe caché.
+   * Open the file in the active view, wait for it to render (CRM display
+   * included), then print the note's content via a dedicated window:
+   * the rendering is copied there with the app's styles (theme + plugin)
+   * and the system print dialog opens on it — only the note is printed,
+   * not the Obsidian interface. window.open is blocked outside a direct
+   * click (the user gesture is lost after the awaits); so we go through
+   * an Electron BrowserWindow, with a hidden iframe as fallback.
    */
   async printFile(file: TFile): Promise<void> {
     const leaf = this.app.workspace.getLeaf(false);
     await leaf.openFile(file);
 
-    // Laisser la vue markdown se rendre ET le display CRM s'insérer
-    // (replaceMetadataContainer est déclenché par le changement de leaf)
+    // Let the markdown view render AND the CRM display insert itself
+    // (replaceMetadataContainer is triggered by the leaf change)
     await new Promise(resolve => setTimeout(resolve, 800));
 
     const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!activeView) {
-      new Notice("Impossible d'imprimer : aucune vue markdown active");
+      new Notice(t('print.noActiveView'));
       return;
     }
 
@@ -697,11 +701,11 @@ export default class CRM extends Plugin {
   }
 
   /**
-   * Construit le document HTML autonome imprimé : styles de l'app (thème
-   * Obsidian + styles du plugin, feuilles cross-origin ignorées) et rendu
-   * de la fiche. Les classes et variables CSS du body (thème clair/sombre,
-   * couleurs custom) sont reportées : elles portent les variables
-   * utilisées par le display CRM (--text-normal, --background-primary...).
+   * Build the standalone HTML document to print: app styles (Obsidian
+   * theme + plugin styles, cross-origin sheets ignored) and the note's
+   * rendering. The body's CSS classes and variables (light/dark theme,
+   * custom colors) are carried over: they hold the variables used by
+   * the CRM display (--text-normal, --background-primary...).
    */
   private buildPrintHtml(file: TFile, activeView: MarkdownView): string {
     let css = '';
@@ -711,7 +715,7 @@ export default class CRM extends Plugin {
           css += rule.cssText + '\n';
         }
       } catch {
-        // feuille de style non lisible (cross-origin) : ignorée
+        // unreadable stylesheet (cross-origin): ignored
       }
     }
 
@@ -730,12 +734,11 @@ export default class CRM extends Plugin {
   }
 
   /**
-   * Impression via une BrowserWindow Electron : le HTML est écrit dans un
-   * fichier temporaire du dossier du plugin puis chargé dans une fenêtre
-   * dédiée sur laquelle webContents.print ouvre le dialogue système.
-   * Retourne false si Electron n'est pas accessible (version mobile,
-   * API remote indisponible...) pour laisser le repli iframe prendre le
-   * relais.
+   * Print via an Electron BrowserWindow: the HTML is written to a
+   * temporary file in the plugin folder then loaded in a dedicated
+   * window on which webContents.print opens the system dialog.
+   * Returns false when Electron is not reachable (mobile version,
+   * remote API unavailable...) to let the iframe fallback take over.
    */
   private async printWithElectron(html: string): Promise<boolean> {
     const electron = (window as any).electron ?? (window as any).require?.('electron');
@@ -753,24 +756,24 @@ export default class CRM extends Plugin {
       const basePath = typeof adapter.getBasePath === 'function' ? adapter.getBasePath() : '';
       await win.loadURL('file:///' + basePath.replace(/\\/g, '/') + '/' + tempPath);
 
-      // Le callback arrive à la fermeture du dialogue (impression OU annulation)
+      // The callback fires when the dialog closes (print OR cancel)
       win.webContents.print({ printBackground: true }, () => {
         win.destroy();
-        adapter.remove(tempPath).catch(() => { /* fichier déjà supprimé */ });
+        adapter.remove(tempPath).catch(() => { /* file already deleted */ });
       });
       return true;
     } catch (error) {
-      console.error('❌ Impression via Electron :', error);
-      try { await adapter.remove(tempPath); } catch { /* rien */ }
+      console.error('Electron printing:', error);
+      try { await adapter.remove(tempPath); } catch { /* nothing */ }
       return false;
     }
   }
 
   /**
-   * Repli sans Electron : un iframe hors écran reçoit le document et son
-   * contentWindow.print() n'imprime que le contenu de l'iframe. L'iframe
-   * est retiré longtemps après : le dialogue d'impression reste ouvert
-   * autant que nécessaire.
+   * Fallback without Electron: an off-screen iframe receives the
+   * document and its contentWindow.print() prints only the iframe's
+   * content. The iframe is removed long after: the print dialog stays
+   * open as long as needed.
    */
   private printWithIframe(html: string): void {
     const iframe = document.createElement('iframe');
@@ -780,14 +783,14 @@ export default class CRM extends Plugin {
     const doc = iframe.contentDocument;
     if (!doc) {
       iframe.remove();
-      new Notice("Impossible d'imprimer : iframe indisponible");
+      new Notice(t('print.noIframe'));
       return;
     }
     doc.open();
     doc.write(html);
     doc.close();
 
-    // Laisser le CSS s'appliquer et les images se charger avant d'imprimer
+    // Let the CSS apply and the images load before printing
     setTimeout(() => {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
@@ -797,6 +800,11 @@ export default class CRM extends Plugin {
 
   async loadSettings() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    // Apply the configured UI language ('auto' follows the Obsidian locale)
+    setLanguage(
+      this.settings.language ?? 'auto',
+      (window as any).moment?.locale?.() || navigator.language
+    );
   }
 
   async saveSettings() {
@@ -813,8 +821,8 @@ export default class CRM extends Plugin {
       });
     }
 
-    // Update AI services (vue et commandes enregistrées au chargement :
-    // activer/désactiver Ollama nécessite de recharger le plugin)
+    // Update AI services (view and commands are registered at load:
+    // enabling/disabling Ollama requires reloading the plugin)
     if (this.ollamaService) {
       this.ollamaService.updateOptions({
         url: this.settings.ollamaUrl,
@@ -828,7 +836,7 @@ export default class CRM extends Plugin {
   }
 
   /**
-   * Ouvre (ou révèle) la fenêtre de chat IA dans le sidebar droit.
+   * Open (or reveal) the AI chat view in the right sidebar.
    */
   async activateAIChat() {
     const { workspace } = this.app;
@@ -847,19 +855,40 @@ export default class CRM extends Plugin {
   /**
    * Load class names from YAML config files
    */
+  /**
+   * Resolve the class configuration folder: strip a leading "./" and fall
+   * back to "config" (library default) when the configured folder does not
+   * exist in this vault. This keeps the display and the class commands in
+   * sync: both go through the same resolution.
+   */
+  resolveConfigPath(): string {
+    let path = (this.settings.configPath || '').trim().replace(/^\.\//, '');
+    if (path) {
+      const folder = this.app.vault.getAbstractFileByPath(path);
+      if (folder && 'children' in folder) {
+        return path;
+      }
+    }
+    const fallback = this.app.vault.getAbstractFileByPath('config');
+    if (fallback && 'children' in fallback) {
+      return 'config';
+    }
+    return path;
+  }
+
   async loadClassNamesFromConfig(): Promise<string[]> {
     try {
-      const configPath = this.settings.configPath;
+      const configPath = this.resolveConfigPath();
       const configFolder = this.app.vault.getAbstractFileByPath(configPath);
-      
+
       if (!configFolder || !('children' in configFolder)) {
-        console.warn(`⚠️ Config folder not found: ${configPath}`);
+        console.warn(`Config folder not found: ${configPath}`);
         return [];
       }
-      
+
       const classNames: string[] = [];
-      
-      // Scan all .yaml files in config folder
+
+      // Scan all .yaml files in the config folder
       for (const file of (configFolder as any).children) {
         if (file.extension === 'yaml') {
           // Extract class name from filename (remove .yaml extension)
@@ -867,48 +896,12 @@ export default class CRM extends Plugin {
           classNames.push(className);
         }
       }
-      
+
       return classNames;
     } catch (error) {
-      console.error('❌ Error loading class names from config:', error);
+      console.error('Error loading class names from config:', error);
       return [];
     }
-  }
-
-  /**
-   * Register keyboard shortcuts for creating and searching each class
-   */
-  registerClassCommands(classes: any) {
-    
-    if (!classes) {
-      console.error("❌ Classes is null or undefined");
-      return;
-    }
-    
-    const classNames = Object.keys(classes);
-    
-    if (classNames.length === 0) {
-      console.warn("⚠️ No classes found for command registration");
-      return;
-    }
-    
-    
-    for (const className of classNames) {
-      // Single command to search or create
-      const commandId = `open-${className.toLowerCase()}`;
-      const commandName = `Ouvrir/Créer: ${className}`;
-      
-      
-      this.addCommand({
-        id: commandId,
-        name: commandName,
-        callback: async () => {
-          await this.classFileModals?.openClassFileSuggester(className);
-        }
-      });
-      
-    }
-    
   }
 
   onunload() {

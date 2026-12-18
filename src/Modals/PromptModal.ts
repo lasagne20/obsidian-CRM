@@ -1,8 +1,9 @@
 import { App, Modal } from 'obsidian';
+import { t } from '../i18n';
 
 /**
- * Modal de saisie texte : Entrée valide, Échap/fermeture annule.
- * Renvoie la valeur saisie (chaîne, éventuellement vide) ou null si annulé.
+ * Text input modal: Enter validates, Escape/closing cancels.
+ * Returns the entered value (string, possibly empty) or null if cancelled.
  */
 export class PromptModal extends Modal {
     private inputEl: HTMLInputElement | null = null;
@@ -32,7 +33,7 @@ export class PromptModal extends Modal {
 
         const buttons = contentEl.createDiv('crm-prompt-buttons');
 
-        const cancelBtn = buttons.createEl('button', { text: 'Annuler' });
+        const cancelBtn = buttons.createEl('button', { text: t('common.cancel') });
         cancelBtn.addEventListener('click', () => this.close());
         const okBtn = buttons.createEl('button', { text: 'OK', cls: 'mod-cta' });
         okBtn.addEventListener('click', () => this.submit());

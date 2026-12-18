@@ -2,25 +2,25 @@ import { App, Modal, Notice, Setting, TextAreaComponent, TextComponent, ToggleCo
 import { Vault } from 'markdown-crm';
 import { ThunderbirdBridge, MailThread } from '../Services/Mail/ThunderbirdBridge';
 import { MailRecipient } from '../Services/Mail/MailRecipients';
+import { t } from '../i18n';
 
 declare function require(id: string): any;
 
 /**
- * Script de focus de la composition Thunderbird (exécuté via
- * powershell -EncodedCommand, console masquée). Lancé par Obsidian
- * (processus au premier plan au moment du clic), il hérite du droit de
- * donner le premier plan à n'importe quelle fenêtre.
+ * Thunderbird compose-window focus script (run via
+ * powershell -EncodedCommand, hidden console). Launched by Obsidian
+ * (the foreground process at click time), it inherits the right to
+ * bring any window to the foreground.
  *
- * Identification par l'OBJET du mail (needle, encodé en base64 UTF-8) :
- * le titre de la composition de réponse contient le sujet du fil
- * d'origine, celui d'un nouveau message contient notre objet. La
- * méthode est indépendante du timing de démarrage de PowerShell (son
- * démarrage à froid peut dépasser la création de la composition) et
- * couvre le mode onglet (le titre de la fenêtre principale reflète
- * l'onglet de composition). Sans needle : repli sur la comparaison
- * avant/après des fenêtres Thunderbird.
- * Sorties : 0 = focalisée, 1 = Thunderbird introuvable, 2 = rien à
- * temps (clignotement barre des tâches côté extension en secours).
+ * Identification by the email SUBJECT (needle, base64-encoded UTF-8):
+ * the reply compose title contains the original thread's subject, a
+ * new message's title contains our subject. The method is independent
+ * of PowerShell's startup timing (its cold start can exceed the
+ * compose window creation) and covers tab mode (the main window title
+ * reflects the compose tab). Without a needle: fallback on the
+ * before/after comparison of Thunderbird windows.
+ * Exit codes: 0 = focused, 1 = Thunderbird not found, 2 = nothing in
+ * time (taskbar flash on the extension side as a backup).
  */
 function buildFocusComposeScript(needleBase64: string): string {
     return [
@@ -65,23 +65,24 @@ interface MailTemplate {
 }
 
 /**
- * SendMailModal : envoi d'un mail (Ctrl+M), pour UN ou PLUSIEURS
- * destinataires (sélection via MailRecipientPicker).
+ * SendMailModal: send an email (Ctrl+M), to ONE or SEVERAL recipients
+ * (selection via MailRecipientPicker).
  *
- * - Un destinataire : historique Thunderbird interrogé, le modal
- *   propose à quel fil répondre (reçus ET envoyés), ou nouveau fil.
- * - Plusieurs destinataires : un seul compose groupé, TOUJOURS nouveau
- *   fil (on ne peut pas répondre à plusieurs fils dans un seul mail).
+ * - Single recipient: the Thunderbird history is queried, the modal
+ *   offers which thread to reply to (received AND sent), or new thread.
+ * - Several recipients: a single group compose, ALWAYS a new thread
+ *   (one cannot reply to several threads in a single email).
  *
- * 1. Choix du template (objet + corps éditables, variables substituées
- *    depuis le premier destinataire).
- * 2. « Envoyer » : la commande part avec l'id du fil choisi ; l'extension
- *    Thunderbird ouvre la réponse en ~500 ms. Suivi loggé automatiquement
- *    (type Email, date du jour, description = objet) chez CHAQUE
- *    destinataire.
+ * 1. Template choice (editable subject + body, variables substituted
+ *    from the first recipient).
+ * 2. "Send": the command leaves with the chosen thread id; the
+ *    Thunderbird extension opens the reply in ~500 ms. Follow-up
+ *    logged automatically (type Email, today's date, description =
+ *    subject) for EVERY recipient.
  *
- * Repli : si l'extension Thunderbird ne répond pas (absente, fermée),
- * le mail part via mailto: (nouveau fil) et le modal l'indique.
+ * Fallback: if the Thunderbird extension does not answer (missing,
+ * closed), the email goes via mailto: (new thread) and the modal says
+ * so.
  */
 export class SendMailModal extends Modal {
     private readonly vault: Vault;
@@ -96,11 +97,11 @@ export class SendMailModal extends Modal {
     private logToggle!: ToggleComponent;
 
     private threadsContainer: HTMLElement | null = null;
-    /** null = inconnu (recherche en cours ou échouée), sinon la liste */
+    /** null = unknown (search in progress or failed), otherwise the list */
     private threads: MailThread[] | null = null;
-    /** Id Thunderbird du fil choisi ; null = nouveau fil */
+    /** Thunderbird id of the chosen thread; null = new thread */
     private selectedThreadId: number | null = null;
-    /** Invalide les réponses d'historique obsolètes */
+    /** Invalidates stale history answers */
     private historyRequestSeq = 0;
 
     constructor(app: App, vault: Vault, recipients: MailRecipient[], bridge: ThunderbirdBridge) {
@@ -112,34 +113,34 @@ export class SendMailModal extends Modal {
 
     async onOpen() {
         if (!this.recipients.length) { this.close(); return; }
-        // Les variables du template viennent du premier destinataire ;
-        // en envoi groupé, {prenom}/{nom} restent ceux du premier contact
+        // Template variables come from the first recipient; in a group
+        // send, {prenom}/{nom} stay those of the first contact
         const first = this.recipients[0];
         this.variables = await this.buildVariables(first);
         this.templates = await this.loadTemplates();
 
         const { contentEl } = this;
         contentEl.empty();
-        contentEl.createEl('h3', { text: 'Envoyer un mail' });
+        contentEl.createEl('h3', { text: t('sendMail.title') });
 
         if (this.recipients.length === 1) {
             new Setting(contentEl)
-                .setName('Destinataire')
+                .setName(t('sendMail.recipient'))
                 .setDesc(`${first.name} <${first.email}>`);
         } else {
             const names = this.recipients.map((r) => r.name).join(', ');
             new Setting(contentEl)
-                .setName(`Destinataires (${this.recipients.length})`)
+                .setName(t('sendMail.recipientsCount', { count: this.recipients.length }))
                 .setDesc(names);
         }
 
-        // Choix du template (ou vierge)
+        // Template choice (or blank)
         const templateSetting = new Setting(contentEl).setName('Template');
         const select = templateSetting.controlEl.createEl('select');
         this.templateSelect = select;
         const emptyOption = select.createEl('option');
         emptyOption.value = '';
-        emptyOption.textContent = '(vierge)';
+        emptyOption.textContent = t('sendMail.blankTemplate');
         for (const tpl of this.templates) {
             const option = select.createEl('option');
             option.value = this.templates.indexOf(tpl).toString();
@@ -149,30 +150,30 @@ export class SendMailModal extends Modal {
         select.onchange = () => this.applySelectedTemplate();
 
         this.subjectInput = new TextComponent(contentEl);
-        this.subjectInput.setPlaceholder('Objet du mail');
-        const subjectSetting = new Setting(contentEl).setName('Objet');
+        this.subjectInput.setPlaceholder(t('sendMail.subjectPlaceholder'));
+        const subjectSetting = new Setting(contentEl).setName(t('sendMail.subject'));
         subjectSetting.controlEl.appendChild(this.subjectInput.inputEl);
 
         this.bodyInput = new TextAreaComponent(contentEl);
-        this.bodyInput.setPlaceholder('Corps du mail');
+        this.bodyInput.setPlaceholder(t('sendMail.bodyPlaceholder'));
         this.bodyInput.inputEl.rows = 10;
-        const bodySetting = new Setting(contentEl).setName('Corps');
+        const bodySetting = new Setting(contentEl).setName(t('sendMail.body'));
         bodySetting.controlEl.appendChild(this.bodyInput.inputEl);
         this.bodyInput.inputEl.addClass('crm-wide-textarea');
 
         const logSetting = new Setting(contentEl)
-            .setName('Logger le suivi')
-            .setDesc('Entrée Email ajoutée au journal de suivi de chaque destinataire');
+            .setName(t('sendMail.logFollowUp.name'))
+            .setDesc(t('sendMail.logFollowUp.desc'));
         this.logToggle = new ToggleComponent(logSetting.controlEl);
         this.logToggle.setValue(true);
 
-        // Pré-remplissage avec le premier template (sélectionné par défaut)
+        // Pre-fill with the first template (selected by default)
         if (this.templates.length) {
             this.applySelectedTemplate();
         }
 
-        // Étape 1 (2 temps) : à quel fil répond-on ? Uniquement pour un
-        // destinataire unique — en envoi groupé, nouveau fil obligatoire
+        // Step 1 (two phases): which thread are we replying to? Only for
+        // a single recipient — in a group send, a new thread is mandatory
         this.threadsContainer = contentEl.createDiv();
         if (this.recipients.length === 1) {
             this.setThreadsLoading();
@@ -183,11 +184,11 @@ export class SendMailModal extends Modal {
 
         const footer = new Setting(contentEl);
         footer.addButton((button) => {
-            button.setButtonText('Annuler').onClick(() => this.close());
+            button.setButtonText(t('common.cancel')).onClick(() => this.close());
         });
         footer.addButton((button) => {
             button
-                .setButtonText('Envoyer')
+                .setButtonText(t('sendMail.send'))
                 .setCta()
                 .onClick(async () => { await this.send(); });
         });
@@ -196,23 +197,23 @@ export class SendMailModal extends Modal {
     private setThreadsLoading(): void {
         this.threadsContainer?.empty();
         this.threadsContainer?.createEl('p', {
-            text: 'Recherche de l\'historique Thunderbird...',
+            text: t('sendMail.searchingHistory'),
             cls: 'mail-threads-status'
         });
     }
 
-    /** Envoi groupé : nouveau fil, pas de choix de fil possible. */
+    /** Group send: new thread, no thread choice possible. */
     private renderGroupSendNotice(): void {
         this.threads = [];
         this.selectedThreadId = null;
         this.threadsContainer?.empty();
         this.threadsContainer?.createEl('p', {
-            text: 'Envoi groupé — un nouveau fil sera créé pour ce mail (les destinataires seront tous dans le champ À).',
+            text: t('sendMail.groupNotice'),
             cls: 'mail-threads-status'
         });
     }
 
-    /** Historique via le pont ; null si l'extension ne répond pas. */
+    /** History via the bridge; null when the extension does not answer. */
     private async loadHistory(email: string): Promise<void> {
         const seq = ++this.historyRequestSeq;
         const threads = await this.bridge.requestHistory(email);
@@ -222,39 +223,39 @@ export class SendMailModal extends Modal {
         this.renderThreads();
     }
 
-    /** Section « Répondre à : » — fils proposés ou avertissement mailto. */
+    /** "Reply to:" section — offered threads or mailto warning. */
     private renderThreads(): void {
         if (!this.threadsContainer) { return; }
         this.threadsContainer.empty();
 
         if (this.threads === null) {
             this.threadsContainer.createEl('p', {
-                text: 'Extension Thunderbird introuvable — le mail partira en nouveau fil via mailto.',
+                text: t('sendMail.bridgeMissing'),
                 cls: 'mail-threads-warning'
             });
             this.selectedThreadId = null;
             return;
         }
 
-        const title = this.threadsContainer.createEl('p', { text: 'Répondre à :' });
+        const title = this.threadsContainer.createEl('p', { text: t('sendMail.replyTo') });
         title.classList.add('mail-threads-title');
 
         if (!this.threads.length) {
             this.threadsContainer.createEl('p', {
-                text: 'Aucun mail précédent avec ce contact — nouveau fil.',
+                text: t('sendMail.noPreviousMail'),
                 cls: 'mail-threads-status'
             });
             this.selectedThreadId = null;
             return;
         }
 
-        this.addThreadOption(this.threadsContainer, null, 'Nouveau fil', false);
+        this.addThreadOption(this.threadsContainer, null, t('sendMail.newThread'), false);
         for (const thread of this.threads) {
             const date = thread.date ? new Date(thread.date) : null;
             const dateLabel = date
-                ? date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
-                : 'sans date';
-            const arrow = thread.direction === 'out' ? '→ envoyé' : '← reçu';
+                ? date.toLocaleDateString((this.vault as any).settings?.numberLocale || undefined, { day: 'numeric', month: 'short' })
+                : t('sendMail.noDate');
+            const arrow = thread.direction === 'out' ? t('sendMail.sentArrow') : t('sendMail.receivedArrow');
             this.addThreadOption(
                 this.threadsContainer,
                 thread.id,
@@ -264,7 +265,7 @@ export class SendMailModal extends Modal {
         }
     }
 
-    /** Une option (radio) de la liste des fils. */
+    /** One (radio) option of the thread list. */
     private addThreadOption(
         container: HTMLElement,
         threadId: number | null,
@@ -291,12 +292,12 @@ export class SendMailModal extends Modal {
         const to: string | string[] = emails.length === 1 ? emails[0] : emails;
 
         if (this.threads === null) {
-            // Pont Thunderbird absent : repli mailto (nouveau fil)
+            // Thunderbird bridge missing: mailto fallback (new thread)
             const href = `mailto:${emails.map((e) => encodeURIComponent(e)).join(',')}` +
                 `?subject=${encodeURIComponent(subject)}` +
                 `&body=${encodeURIComponent(body)}`;
             window.open(href);
-            new Notice('Mail ouvert via mailto (nouveau fil — extension Thunderbird absente).');
+            new Notice(t('sendMail.sentViaMailto'));
         } else {
             this.bridge.enqueue({
                 to,
@@ -304,16 +305,18 @@ export class SendMailModal extends Modal {
                 body,
                 messageId: this.selectedThreadId ?? undefined
             });
-            // Le titre de la composition contient l'objet : celui du fil
-            // choisi pour une réponse, le nôtre pour un nouveau message
+            // The compose title contains the subject: the chosen
+            // thread's for a reply, ours for a new message
             const needle = this.selectedThreadId != null
                 ? (this.threads?.find((t) => t.id === this.selectedThreadId)?.subject ?? subject)
                 : subject;
             this.raiseThunderbirdCompose(needle);
             new Notice(
                 this.selectedThreadId != null
-                    ? 'Réponse transmise à Thunderbird — ouverture du fil choisi...'
-                    : `Mail transmis à Thunderbird (${emails.length} destinataire${emails.length > 1 ? 's' : ''})...`
+                    ? t('sendMail.replyQueued')
+                    : (emails.length > 1
+                        ? t('sendMail.queuedMany', { count: emails.length })
+                        : t('sendMail.queuedOne'))
             );
         }
 
@@ -322,8 +325,8 @@ export class SendMailModal extends Modal {
                 try {
                     await this.logSuivi(recipient.fiche, subject);
                 } catch (err) {
-                    console.error('SendMailModal: échec du log de suivi', err);
-                    new Notice('Mail transmis, mais un suivi n\'a pas pu être loggé.');
+                    console.error('SendMailModal: follow-up logging failed', err);
+                    new Notice(t('sendMail.logFailed'));
                 }
             }
         }
@@ -331,21 +334,22 @@ export class SendMailModal extends Modal {
     }
 
     /**
-     * Met la nouvelle composition Thunderbird au premier plan, SANS leurre.
+     * Bring the new Thunderbird compose window to the foreground,
+     * WITHOUT a decoy window.
      *
-     * Windows n'accorde le premier plan qu'au processus qui le détient
-     * (Obsidian, d'où part le clic) — et à tout processus que CE
-     * processus lance. Le script PowerShell lancé ici hérite donc du
-     * droit de donner le premier plan à n'importe quelle fenêtre : il
-     * cherche la fenêtre Thunderbird dont le titre contient l'objet du
-     * mail et la fait passer devant (composition née sur le bureau
-     * actif — aucun basculement de bureau virtuel).
+     * Windows only grants the foreground to the process that holds it
+     * (Obsidian, where the click originates) — and to any process THAT
+     * process spawns. The PowerShell script spawned here therefore
+     * inherits the right to give the foreground to any window: it
+     * looks for the Thunderbird window whose title contains the email
+     * subject and brings it forward (compose window born on the active
+     * desktop — no virtual desktop switch).
      */
     private raiseThunderbirdCompose(needle: string): void {
         try {
             const { exec } = require('child_process');
-            // Needle en base64 UTF-8 : accents et guillemets de l'objet
-            // passent sans aucun souci d'échappement PowerShell
+            // Needle as UTF-8 base64: accents and quotes in the subject
+            // go through without any PowerShell escaping trouble
             const needleBase64 = btoa(
                 unescape(encodeURIComponent(needle || ''))
             );
@@ -355,19 +359,19 @@ export class SendMailModal extends Modal {
                 `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`,
                 { windowsHide: true },
                 (err: any) => {
-                    // exit 1 = Thunderbird ferme, exit 2 = fenetre pas
-                    // trouvee a temps : situations connues, pas des erreurs
+                    // exit 1 = Thunderbird closed, exit 2 = window not
+                    // found in time: known situations, not errors
                     if (err && err.code !== 1 && err.code !== 2) {
-                        console.error('SendMailModal: script de focus Thunderbird en echec', err);
+                        console.error('SendMailModal: Thunderbird focus script failed', err);
                     }
                 }
             );
         } catch (err) {
-            console.error('SendMailModal: lancement du script de focus impossible', err);
+            console.error('SendMailModal: could not launch the focus script', err);
         }
     }
 
-    /** PowerShell -EncodedCommand : base64 du script en UTF-16LE. */
+    /** PowerShell -EncodedCommand: base64 of the script as UTF-16LE. */
     private encodePowerShellCommand(script: string): string {
         let bin = '';
         for (let i = 0; i < script.length; i++) {
@@ -377,7 +381,7 @@ export class SendMailModal extends Modal {
         return btoa(bin);
     }
 
-    /** Entrée Email (date du jour, description = objet) dans le journal suivie du destinataire. */
+    /** Email entry (today's date, description = subject) in the recipient's follow-up journal. */
     private async logSuivi(fiche: any, subject: string): Promise<boolean> {
         const def = fiche.getProperty?.('suivie');
         if (!def?.addProperty) { return false; }
@@ -396,7 +400,7 @@ export class SendMailModal extends Modal {
         return true;
     }
 
-    /** Variables des templates, lues depuis le destinataire. */
+    /** Template variables, read from the recipient. */
     private async buildVariables(recipient: MailRecipient): Promise<Record<string, string>> {
         const vars: Record<string, string> = {
             nom: recipient.name,
@@ -420,7 +424,7 @@ export class SendMailModal extends Modal {
         }
     }
 
-    /** Ré-applique le template choisi avec les variables courantes. */
+    /** Re-apply the chosen template with the current variables. */
     private applySelectedTemplate(): void {
         if (!this.templateSelect) { return; }
         const tpl = this.templateSelect.value ? this.templates[Number(this.templateSelect.value)] : null;
@@ -435,7 +439,7 @@ export class SendMailModal extends Modal {
         });
     }
 
-    /** Fiches TemplateMail : objet en propriété, corps = contenu du md. */
+    /** TemplateMail notes: subject as a property, body = the md content. */
     private async loadTemplates(): Promise<MailTemplate[]> {
         try {
             const factory = (this.vault as any).getDynamicClassFactory?.();
@@ -450,12 +454,12 @@ export class SendMailModal extends Modal {
             }
             return templates;
         } catch (err) {
-            console.error('SendMailModal: impossible de charger les templates', err);
+            console.error('SendMailModal: could not load the templates', err);
             return [];
         }
     }
 
-    /** Contenu du fichier markdown du template, sans le frontmatter. */
+    /** Content of the template's markdown file, without the frontmatter. */
     private async readTemplateBody(instance: any): Promise<string> {
         try {
             const path = instance.getPath?.() ?? '';
@@ -466,7 +470,7 @@ export class SendMailModal extends Modal {
                 .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
                 .trim();
         } catch (err) {
-            console.error('SendMailModal: lecture du corps du template impossible', err);
+            console.error('SendMailModal: could not read the template body', err);
             return '';
         }
     }

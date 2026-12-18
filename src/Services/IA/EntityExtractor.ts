@@ -7,10 +7,11 @@ import {
     OllamaExtractionResponse,
     PropertyConfig
 } from './types';
+import { t } from '../../i18n';
 
 /**
- * Service d'extraction intelligente d'entités à partir de texte
- * Utilise les configurations YAML des classes pour guider l'extraction
+ * Smart entity extraction service from text
+ * Uses the class YAML configurations to guide the extraction
  */
 export class EntityExtractor {
     private ollamaService: OllamaService;
@@ -28,7 +29,7 @@ export class EntityExtractor {
     }
 
     /**
-     * Définit les noms de classes disponibles
+     * Set the available class names
      */
     setAvailableClassNames(classNames: string[]): void {
         this.availableClassNames = classNames;
@@ -36,27 +37,27 @@ export class EntityExtractor {
     }
 
     /**
-     * Charge toutes les configurations de classes disponibles
+     * Load all the available class configurations
      */
     async loadAvailableClasses(): Promise<ClassConfig[]> {
         const factory = this.vault.getDynamicClassFactory();
         if (!factory) {
-            console.warn('❌ No dynamic class factory available');
+            console.warn('No dynamic class factory available');
             return [];
         }
 
         const configManager = (factory as any).configManager;
         if (!configManager) {
-            console.warn('❌ No config manager available');
+            console.warn('No config manager available');
             return [];
         }
 
         const classConfigs: ClassConfig[] = [];
 
-        // Si les noms de classes ont été explicitement définis, les utiliser
+        // When class names were explicitly set, use them
         if (this.classNamesExplicitlySet) {
             if (this.availableClassNames.length === 0) {
-                console.log('⚠️ Class names explicitly set to empty array');
+                console.log('Class names explicitly set to empty array');
                 return [];
             }
             
@@ -67,16 +68,16 @@ export class EntityExtractor {
                     classConfigs.push(config);
                     console.log(`✅ Loaded config for ${className}`);
                 } catch (error: any) {
-                    console.warn(`⚠️ Could not load config for class ${className}:`, error);
+                    console.warn(`Could not load config for class ${className}:`, error);
                 }
             }
             return classConfigs;
         }
 
-        // Fallback: essayer de détecter automatiquement
-        console.log('⚠️ No class names provided, trying auto-detection...');
+        // Fallback: try auto-detection
+        console.log('No class names provided, trying auto-detection...');
         try {
-            // Essayer de récupérer depuis configManager.configs
+            // Try to get them from configManager.configs
             if (configManager.configs && typeof configManager.configs === 'object') {
                 const configKeys = Object.keys(configManager.configs);
                 console.log(`📋 Found ${configKeys.length} configs in configManager:`, configKeys);
@@ -90,7 +91,7 @@ export class EntityExtractor {
                 }
             }
         } catch(error) {
-            console.error('❌ Error loading classes:', error);
+            console.error('Error loading classes:', error);
         }
 
         console.log(`✅ Loaded ${classConfigs.length} class configs`);
@@ -98,7 +99,7 @@ export class EntityExtractor {
     }
 
     /**
-     * Construit un prompt système pour Ollama basé sur les classes disponibles
+     * Build a system prompt for Ollama from the available classes
      */
     private buildSystemPrompt(classConfigs: ClassConfig[]): string {
         const classDescriptions = classConfigs.map(config => {
@@ -106,32 +107,32 @@ export class EntityExtractor {
                 .map(([key, prop]) => {
                     const aliases = prop.aliases?.join(', ') || '';
                     const aliasesStr = aliases ? ` (aliases: ${aliases})` : '';
-                    
+
                     // Describe options for SelectProperty/MultiSelectProperty
-                    const optionsStr = prop.options 
+                    const optionsStr = prop.options
                         ? ` [options: ${prop.options.map(o => o.name).join(', ')}]`
                         : '';
-                    
+
                     // Describe FileProperty (link to another entity)
                     let typeDescription = prop.type;
                     if (prop.type === 'FileProperty' && prop.classes) {
-                        typeDescription = `${prop.type} (lien vers ${prop.classes.join(' ou ')})`;
+                        typeDescription = `${prop.type} (link to ${prop.classes.join(' or ')})`;
                     }
-                    
+
                     // Describe ObjectProperty (nested properties)
                     if (prop.type === 'ObjectProperty' && prop.properties) {
                         const subProps = Object.entries(prop.properties)
                             .map(([subKey, subProp]: [string, any]) => {
                                 let subTypeDesc = subProp.type;
                                 if (subProp.type === 'FileProperty' && subProp.classes) {
-                                    subTypeDesc = `lien vers ${subProp.classes.join('/')}`;
+                                    subTypeDesc = `link to ${subProp.classes.join('/')}`;
                                 }
                                 return `${subKey}: ${subTypeDesc}`;
                             })
                             .join(', ');
                         typeDescription = `${prop.type} {${subProps}}`;
                     }
-                    
+
                     return `    - ${key}: ${typeDescription}${aliasesStr}${optionsStr}`;
                 })
                 .join('\n');
@@ -139,45 +140,45 @@ export class EntityExtractor {
             return `  ${config.className}:\n${properties}`;
         }).join('\n\n');
 
-        return `Tu es un assistant spécialisé dans l'extraction d'informations structurées depuis du texte en français.
+        return `You are an assistant specialized in extracting structured information from text.
 
-CLASSES DISPONIBLES:
+AVAILABLE CLASSES:
 ${classDescriptions}
 
 INSTRUCTIONS:
-1. Analyse le texte fourni et identifie UNIQUEMENT les entités valides qui correspondent aux classes ci-dessus
-2. IGNORE le texte aléatoire, les mots de liaison, et les chaînes sans sens (ex: "fdggddgdg", "abc123")
-3. N'extrait QUE les entités avec des informations complètes et pertinentes
-4. Une Personne DOIT avoir au minimum un nom complet (prénom + nom) ou un email valide
-5. Un Lieu/Institution DOIT avoir un nom significatif (pas juste des lettres aléatoires)
-6. Donne un score de confiance (0-1) pour chaque entité - utilise < 0.6 pour les entités douteuses
-7. Si une propriété a des options définies, utilise UNIQUEMENT ces valeurs
-8. Pour les dates, utilise le format DD/MM/YYYY
-9. Pour les téléphones français, normalise au format international (+33...)
-10. Si tu détectes plusieurs entités liées (ex: Personne + Institution), extrais-les toutes
-11. **CRITIQUE**: Utilise UNIQUEMENT les noms de propriétés EXACTS listés dans les schémas ci-dessus
-12. **CRITIQUE**: Pour le nom principal de l'entité, utilise la propriété "nom" (pas "nomComplet", "name", etc.)
-13. **EXTRAIS TOUTES LES PROPRIÉTÉS** que tu peux trouver dans le texte (téléphone, email, adresse, etc.)
-14. **NE CRÉE PAS** d'entités pour les wikilinks existants [[Nom]] - ils existent déjà
+1. Analyze the provided text and identify ONLY valid entities matching the classes above
+2. IGNORE random text, linking words, and meaningless strings (e.g. "fdggddgdg", "abc123")
+3. Extract ONLY entities with complete and relevant information
+4. A Personne MUST have at least a full name (first + last name) or a valid email
+5. A Lieu/Institution MUST have a meaningful name (not just random letters)
+6. Give a confidence score (0-1) for each entity - use < 0.6 for doubtful entities
+7. When a property has defined options, use ONLY those values
+8. For dates, use the DD/MM/YYYY format
+9. For French phone numbers, normalize to the international format (+33...)
+10. When you detect several linked entities (e.g. Personne + Institution), extract them all
+11. **CRITICAL**: Use ONLY the EXACT property names listed in the schemas above
+12. **CRITICAL**: For the entity's main name, use the "nom" property (not "nomComplet", "name", etc.)
+13. **EXTRACT ALL PROPERTIES** you can find in the text (phone, email, address, etc.)
+14. **DO NOT CREATE** entities for existing wikilinks [[Name]] - they already exist
 
-RÈGLES DE VALIDATION:
-- Un nom de Personne doit contenir au moins 2 mots avec des majuscules (ex: "Marie Le Moine" ✓, "fdggddgdg" ✗)
-- Ignore les mots de liaison isolés: "de", "la", "à", "pour", "dans", "avec", etc.
-- Ignore les chaînes aléatoires de caractères sans signification
-- Si une information est incertaine ou incomplète, NE PAS créer l'entité
-- Si tu vois un wikilink [[NomEntité]], cette entité EXISTE DÉJÀ, ne la crée PAS
-- Tu peux créer des relations vers les entités existantes en wikilinks
+VALIDATION RULES:
+- A Personne name must contain at least 2 capitalized words (e.g. "Marie Le Moine" yes, "fdggddgdg" no)
+- Ignore isolated linking words: "de", "la", "à", "pour", "dans", "avec", etc.
+- Ignore random meaningless character strings
+- When a piece of information is uncertain or incomplete, DO NOT create the entity
+- When you see a wikilink [[EntityName]], that entity ALREADY EXISTS, do NOT create it
+- You can create relations to existing entities as wikilinks
 
-GESTION DES TYPES SPÉCIAUX:
-- FileProperty (lien vers entité): Extrais juste le nom de l'entité liée (ex: "Mairie de Saint Marcel")
-- ObjectProperty (objet avec sous-propriétés): Utilise un objet avec les sous-propriétés
-  Exemple pour "postes": {"institution": "Mairie de Saint Marcel", "poste": "Directrice"}
-- MultiSelectProperty: Utilise un tableau (ex: ["client", "expert"])
-- EmailProperty, PhoneProperty: Normalise le format et extrait TOUS les téléphones/emails trouvés
+SPECIAL TYPES HANDLING:
+- FileProperty (link to an entity): extract just the linked entity's name (e.g. "Mairie de Saint Marcel")
+- ObjectProperty (object with sub-properties): use an object with the sub-properties
+  Example for "postes": {"institution": "Mairie de Saint Marcel", "poste": "Directrice"}
+- MultiSelectProperty: use an array (e.g. ["client", "expert"])
+- EmailProperty, PhoneProperty: normalize the format and extract ALL the phones/emails found
 
-EXEMPLES D'EXTRACTION COMPLÈTE:
-Texte: "Marie Le Moine, de la mairie de Saint Marcel, me recontacte : 01.02.04.05.52"
-Résultat attendu:
+COMPLETE EXTRACTION EXAMPLES:
+Text: "Marie Le Moine, de la mairie de Saint Marcel, me recontacte : 01.02.04.05.52"
+Expected result:
 {
   "entities": [
     {
@@ -200,27 +201,27 @@ Résultat attendu:
 }
 
 IMPORTANT:
-- Réponds UNIQUEMENT avec un objet JSON valide
-- Ne pas ajouter de commentaires ou d'explications
-- Privilégie la QUALITÉ sur la QUANTITÉ - mieux vaut 1 entité valide que 3 entités douteuses
-- Format de réponse:
+- Answer ONLY with a valid JSON object
+- Do not add comments or explanations
+- Favor QUALITY over QUANTITY - one valid entity beats 3 doubtful ones
+- Answer format:
 {
   "entities": [
     {
-      "type": "NomClasse",
+      "type": "ClassName",
       "confidence": 0.95,
       "data": {
-        "propriete1": "valeur",
-        "propriete2": "valeur"
+        "property1": "value",
+        "property2": "value"
       }
     }
   ],
-  "reasoning": "Explication courte optionnelle"
+  "reasoning": "Optional short explanation"
 }`;
     }
 
     /**
-     * Extrait les wikilinks existants du texte
+     * Extract the existing wikilinks from the text
      */
     private extractExistingWikilinks(text: string): string[] {
         const wikilinkRegex = /\[\[([^\]]+)\]\]/g;
@@ -235,80 +236,83 @@ IMPORTANT:
     }
 
     /**
-     * Construit le prompt utilisateur pour l'extraction
+     * Build the user prompt for the extraction
      */
     private buildUserPrompt(text: string, context?: { currentFile?: string }): string {
-        let prompt = `Extrait les entités de ce texte:\n\n"${text}"`;
-        
+        let prompt = `Extract the entities from this text:\n\n"${text}"`;
+
         // Detect existing wikilinks
         const existingEntities = this.extractExistingWikilinks(text);
         if (existingEntities.length > 0) {
-            prompt += `\n\n⚠️ ENTITÉS EXISTANTES (ne pas recréer):\n`;
+            prompt += `\n\nEXISTING ENTITIES (do not recreate):\n`;
             existingEntities.forEach(entity => {
-                prompt += `  - [[${entity}]] (existe déjà)\n`;
+                prompt += `  - [[${entity}]] (already exists)\n`;
             });
         }
-        
+
         if (context?.currentFile) {
-            prompt += `\nContexte: Ce texte provient du fichier "${context.currentFile}"`;
+            prompt += `\nContext: this text comes from the file "${context.currentFile}"`;
         }
 
         return prompt;
     }
 
     /**
-     * Extrait les entités d'un texte
+     * Extract the entities from a text
      */
     async extractFromText(
         text: string,
         context?: { currentFile?: string; currentClass?: string }
     ): Promise<ExtractionResult> {
-        console.log('\n🔍 ===== ENTITY EXTRACTION START =====');
+        console.log('\n===== ENTITY EXTRACTION START =====');
         console.log('📝 Input text:', text);
         console.log('📋 Context:', context);
         
         try {
-            // Charger les classes disponibles
+            // Load the available classes
             const classConfigs = await this.loadAvailableClasses();
-            console.log('📦 Available classes:', classConfigs.map(c => c.className));
-            
+            console.log('Available classes:', classConfigs.map(c => c.className));
+
             if (classConfigs.length === 0) {
-                console.error('❌ No classes available!');
+                console.error('No classes available!');
                 return {
                     entities: [],
-                    error: 'Aucune classe disponible. Vérifiez la configuration des classes YAML.'
+                    error: t('entityExtraction.noClasses')
                 };
             }
 
-            // Construire les prompts
+            // Build the prompts
             const systemPrompt = this.buildSystemPrompt(classConfigs);
             const userPrompt = this.buildUserPrompt(text, context);
-            
-            console.log('📄 System prompt length:', systemPrompt.length);
-            console.log('📄 User prompt:', userPrompt);
 
-            // Appeler Ollama
-            console.log('🤖 Calling Ollama API...');
+            console.log('System prompt length:', systemPrompt.length);
+            console.log('User prompt:', userPrompt);
+
+            // Call Ollama
+            console.log('Calling Ollama API...');
             const response = await this.ollamaService.generateJSON<OllamaExtractionResponse>(
                 userPrompt,
                 systemPrompt
             );
-            
-            console.log('📥 Raw Ollama response:', JSON.stringify(response, null, 2));
+
+            console.log('Raw Ollama response:', JSON.stringify(response, null, 2));
 
             // Detect existing wikilinks to filter them out
             const existingWikilinks = this.extractExistingWikilinks(text);
-            console.log('🔗 Existing wikilinks to exclude:', existingWikilinks);
+            console.log('Existing wikilinks to exclude:', existingWikilinks);
 
-            // Transformer la réponse en ExtractedEntity[]
+            // Transform the response into ExtractedEntity[]
+            console.log('Existing wikilinks to exclude:', existingWikilinks);
+
+            // Transform the response into ExtractedEntity[]
             const entities: ExtractedEntity[] = response.entities
                 .map((entity, i) => {
-                    console.log(`\n📦 Entity ${i + 1}:`, {
+                    console.log(`Entity ${i + 1}:`, {
                         type: entity.type,
                         confidence: entity.confidence,
                         data: entity.data
                     });
-                    
+
                     return {
                         className: entity.type,
                         confidence: entity.confidence,
@@ -320,19 +324,19 @@ IMPORTANT:
                     // Filter out entities that match existing wikilinks
                     const entityName = entity.properties.nom || entity.properties.name;
                     if (entityName && existingWikilinks.includes(entityName)) {
-                        console.log(`⚠️  Filtering out existing entity: ${entityName}`);
+                        console.log(`Filtering out existing entity: ${entityName}`);
                         return false;
                     }
                     return true;
                 });
-            
-            console.log('\n🎯 EXTRACTION SUMMARY:');
+
+            console.log('EXTRACTION SUMMARY:');
             console.log('  Total entities:', entities.length);
             entities.forEach((e, i) => {
                 console.log(`  ${i + 1}. ${e.className} (confidence: ${e.confidence})`);
                 console.log('     Properties:', Object.keys(e.properties));
             });
-            console.log('🔍 ===== ENTITY EXTRACTION END =====\n');
+            console.log('===== ENTITY EXTRACTION END =====\n');
 
             return {
                 entities,
@@ -340,18 +344,18 @@ IMPORTANT:
             };
 
         } catch (error: any) {
-            console.error('❌ Error extracting entities:', error);
+            console.error('Error extracting entities:', error);
             console.error('   Stack:', error.stack);
-            console.log('🔍 ===== ENTITY EXTRACTION END (ERROR) =====\n');
+            console.log('===== ENTITY EXTRACTION END (ERROR) =====\n');
             return {
                 entities: [],
-                error: `Erreur lors de l'extraction: ${error.message}`
+                error: t('entityExtraction.error', { message: error.message })
             };
         }
     }
 
     /**
-     * Valide qu'une entité extraite est conforme à la config de sa classe
+     * Validate that an extracted entity conforms to its class config
      */
     async validateEntity(entity: ExtractedEntity): Promise<{
         valid: boolean;
@@ -369,16 +373,19 @@ IMPORTANT:
 
         try {
             const config: ClassConfig = await configManager.getClassConfig(entity.className);
-            
-            // Vérifier que les propriétés existent dans la config
+
+            // Check that the properties exist in the config
             for (const [propKey, propValue] of Object.entries(entity.properties)) {
                 if (!config.properties[propKey]) {
-                    warnings.push(`Propriété "${propKey}" non définie dans la classe ${entity.className}`);
+                    warnings.push(t('entityExtraction.undefinedProperty', {
+                        property: propKey,
+                        className: entity.className
+                    }));
                 }
             }
 
-            // Vérifier les propriétés obligatoires (si définies)
-            // Note: Vous pouvez étendre la config YAML pour définir des propriétés required
+            // Check the mandatory properties (when defined)
+            // Note: the YAML config can be extended with required properties
 
             return {
                 valid: errors.length === 0,
@@ -389,22 +396,22 @@ IMPORTANT:
         } catch (error: any) {
             return {
                 valid: false,
-                errors: [`Impossible de valider: ${error.message}`],
+                errors: [t('entityExtraction.validateError', { message: error.message })],
                 warnings
             };
         }
     }
 
     /**
-     * Enrichit une entité extraite avec les propriétés manquantes
-     * en posant des questions interactives (à implémenter dans le modal)
+     * Enrich an extracted entity with the missing properties by
+     * asking interactive questions (to be implemented in the modal)
      */
     async enrichEntity(
         entity: ExtractedEntity,
         missingProperties: string[]
     ): Promise<ExtractedEntity> {
-        // Cette méthode sera utilisée par le modal pour compléter l'entité
-        // Pour l'instant, on retourne l'entité telle quelle
+        // This method will be used by the modal to complete the entity
+        // For now, return the entity as is
         return entity;
     }
 }

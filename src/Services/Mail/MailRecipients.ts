@@ -8,13 +8,12 @@ export interface MailRecipient {
 }
 
 /**
- * Destinataires possibles d'un mail depuis la fiche courante : la fiche
- * elle-même (si elle a un email) + les personnes liées — fiches de
- * classe Personne reliées à la fiche courante par un lien Obsidian
- * dans un sens (contacts des clients/financeurs d'une action) ou
- * dans l'autre (postes d'une institution, suivis pointant vers
- * l'action...). La sélection multiple se fait avec le
- * MultiSelectFromListModal standard du plugin.
+ * Possible mail recipients from the current note: the note itself
+ * (when it has an email) + the linked people — Personne notes connected
+ * to the current note by an Obsidian link in one direction (contacts
+ * of an action's clients/funders) or the other (positions of an
+ * institution, follow-ups pointing to the action...). Multi-selection
+ * uses the plugin's standard MultiSelectFromListModal.
  */
 export async function collectMailRecipients(app: App, vault: Vault, fiche: any): Promise<MailRecipient[]> {
     const recipients: MailRecipient[] = [];
@@ -48,12 +47,12 @@ export async function collectMailRecipients(app: App, vault: Vault, fiche: any):
 }
 
 /**
- * Fiches de classe Personne liées à la fiche courante, dans les DEUX
- * sens des liens Obsidian :
- * - liens sortants : la fiche référence des personnes (contacts
- *   d'une action, participants...)
- * - backlinks : des personnes référencent la fiche (personnes
- *   rattachées à une institution, suivis pointant vers l'action...)
+ * Personne notes linked to the current note, in BOTH directions of
+ * Obsidian links:
+ * - outgoing links: the note references people (an action's contacts,
+ *   participants...)
+ * - backlinks: people reference the note (persons attached to an
+ *   institution, follow-ups pointing to the action...)
  */
 async function findLinkedPersons(app: App, vault: Vault, fiche: any): Promise<any[]> {
     try {
@@ -77,8 +76,8 @@ async function findLinkedPersons(app: App, vault: Vault, fiche: any): Promise<an
         for (const src of candidates) {
             const linked = await (vault as any).getFromLink?.(src);
             if (!linked) { continue; }
-            // getClassName : la factory dynamique y met le nom de la
-            // classe du fichier (indépendant des propriétés)
+            // getClassName: the dynamic factory puts the file's class
+            // name there (independent of the properties)
             if (String(linked.getClassName?.() ?? '') === 'Personne') {
                 persons.push(linked);
             }
@@ -87,11 +86,11 @@ async function findLinkedPersons(app: App, vault: Vault, fiche: any): Promise<an
             String(a.getName?.() ?? '').localeCompare(String(b.getName?.() ?? ''))
         );
         console.log(
-            `MailRecipients: ${persons.length} personne(s) liée(s) à ${path}`
+            `MailRecipients: ${persons.length} linked person(s) for ${path}`
         );
         return persons;
     } catch (err) {
-        console.error('MailRecipients: recherche des personnes liées impossible', err);
+        console.error('MailRecipients: could not find the linked persons', err);
         return [];
     }
 }

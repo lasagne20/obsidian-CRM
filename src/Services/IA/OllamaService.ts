@@ -1,8 +1,9 @@
 import { Notice } from 'obsidian';
 import { OllamaOptions, OllamaResponse } from './types';
+import { t } from '../../i18n';
 
 /**
- * Service pour communiquer avec l'API Ollama
+ * Service to communicate with the Ollama API
  */
 export class OllamaService {
     private options: OllamaOptions;
@@ -12,14 +13,14 @@ export class OllamaService {
     }
 
     /**
-     * Met à jour les options de configuration
+     * Update the configuration options
      */
     updateOptions(options: Partial<OllamaOptions>): void {
         this.options = { ...this.options, ...options };
     }
 
     /**
-     * Vérifie si Ollama est accessible
+     * Check whether Ollama is reachable
      */
     async isAvailable(): Promise<boolean> {
         try {
@@ -37,7 +38,7 @@ export class OllamaService {
     }
 
     /**
-     * Liste les modèles disponibles
+     * List the available models
      */
     async listModels(): Promise<string[]> {
         try {
@@ -56,19 +57,17 @@ export class OllamaService {
             return data.models?.map((m: any) => m.name) || [];
         } catch (error: any) {
             console.error('Error listing models:', error);
-            throw new Error(`Impossible de lister les modèles: ${error.message}`);
+            throw new Error(t('ollama.listModelsError', { message: error.message }));
         }
     }
 
     /**
-     * Génère une complétion avec Ollama
+     * Generate a completion with Ollama
      */
     async generate(prompt: string, systemPrompt?: string): Promise<OllamaResponse> {
         const available = await this.isAvailable();
         if (!available) {
-            throw new Error(
-                `Ollama n'est pas accessible à ${this.options.url}. Vérifiez qu'Ollama est bien lancé.`
-            );
+            throw new Error(t('ollama.unavailableError', { url: this.options.url }));
         }
 
         try {
@@ -102,22 +101,22 @@ export class OllamaService {
             return data;
         } catch (error: any) {
             console.error('Error calling Ollama:', error);
-            throw new Error(`Erreur lors de l'appel à Ollama: ${error.message}`);
+            throw new Error(t('ollama.callError', { message: error.message }));
         }
     }
 
     /**
-     * Génère une réponse structurée en JSON
+     * Generate a structured JSON response
      */
     async generateJSON<T = any>(prompt: string, systemPrompt?: string): Promise<T> {
         const response = await this.generate(prompt, systemPrompt);
 
         try {
-            // Extraire le JSON de la réponse
+            // Extract the JSON from the response
             const jsonMatch = response.response.match(/\{[\s\S]*\}/);
             if (!jsonMatch) {
                 console.warn('No JSON found in response:', response.response);
-                throw new Error('Aucun JSON trouvé dans la réponse');
+                throw new Error(t('ollama.noJsonError'));
             }
 
             const parsed = JSON.parse(jsonMatch[0]);
@@ -125,18 +124,18 @@ export class OllamaService {
         } catch (error: any) {
             console.error('Error parsing JSON response:', error);
             console.error('Raw response:', response.response);
-            throw new Error(`Erreur lors du parsing JSON: ${error.message}`);
+            throw new Error(t('ollama.parseError', { message: error.message }));
         }
     }
 
     /**
-     * Chat /api/chat avec support des tools (function calling) et du
-     * streaming optionnel. Retourne le message final de l'assistant
-     * (content + tool_calls le cas échéant).
+     * Chat /api/chat with tools support (function calling) and optional
+     * streaming. Returns the assistant's final message (content +
+     * tool_calls when present).
      *
-     * @param messages Historique OpenAI-compatible (role: system/user/assistant/tool)
-     * @param options.tools Définitions des tools (format Ollama)
-     * @param options.onToken Callback streaming (activ le stream NDJSON)
+     * @param messages OpenAI-compatible history (role: system/user/assistant/tool)
+     * @param options.tools Tool definitions (Ollama format)
+     * @param options.onToken Streaming callback (enables the NDJSON stream)
      */
     async chat(
         messages: any[],
@@ -148,14 +147,12 @@ export class OllamaService {
     ): Promise<{ role: string; content: string; tool_calls?: any[] }> {
         const available = await this.isAvailable();
         if (!available) {
-            throw new Error(
-                `Ollama n'est pas accessible à ${this.options.url}. Vérifiez qu'Ollama est bien lancé.`
-            );
+            throw new Error(t('ollama.unavailableError', { url: this.options.url }));
         }
 
         const stream = !!options?.onToken;
         console.log(
-            `[AgentCRM] chat → modèle=${this.options.model}, ${messages.length} message(s) [${messages.map((m: any) => m.role).join(', ')}], ` +
+            `[AgentCRM] chat → model=${this.options.model}, ${messages.length} message(s) [${messages.map((m: any) => m.role).join(', ')}], ` +
             `${options?.tools?.length ?? 0} tool(s), ${stream ? 'streaming' : 'non-streaming'}`
         );
         const requestBody: any = {
@@ -167,11 +164,12 @@ export class OllamaService {
             },
         };
         if (options?.tools?.length) {
-            // Le format plat {name, description, parameters} casse le function
-            // calling de qwen3 sur cette version d'Ollama : le modèle émet des
-            // tool_calls sans nom avec des arguments hors schéma (vérifié
-            // empiriquement : plat → name:"" ; wrappé OpenAI → name correct
-            // et arguments conformes). On envoie toujours le format wrappé.
+            // The flat {name, description, parameters} format breaks
+            // qwen3's function calling on this Ollama version: the model
+            // emits unnamed tool_calls with off-schema arguments
+            // (verified empirically: flat → name:""; wrapped OpenAI →
+            // correct name and conforming arguments). Always send the
+            // wrapped format.
             requestBody.tools = options.tools.map((t: any) =>
                 t?.type === 'function' && t.function
                     ? t
@@ -188,7 +186,7 @@ export class OllamaService {
 
         if (!response.ok) {
             const errorText = await response.text();
-            console.error(`[AgentCRM] chat ← HTTP ${response.status} :`, errorText);
+            console.error(`[AgentCRM] chat ← HTTP ${response.status}:`, errorText);
             throw new Error(`HTTP ${response.status}: ${errorText}`);
         }
 
@@ -197,7 +195,7 @@ export class OllamaService {
             return data.message || { role: 'assistant', content: '' };
         }
 
-        // Streaming NDJSON : accumulation du contenu et des tool_calls
+        // NDJSON streaming: accumulate the content and the tool_calls
         const finalMessage: any = { role: 'assistant', content: '', tool_calls: [] };
         const toolCallBuffers: any[] = [];
         const reader = response.body?.getReader();
@@ -219,14 +217,14 @@ export class OllamaService {
                 try {
                     chunk = JSON.parse(line);
                 } catch {
-                    continue; // ligne incomplète ou bruit
+                    continue; // incomplete line or noise
                 }
 
                 if (chunk.done) continue;
-                // Erreur renvoyée par Ollama en cours de streaming : sans ce
-                // contrôle, elle serait avalée et la réponse paraîtrait vide
+                // Error sent by Ollama mid-stream: without this check it
+                // would be swallowed and the answer would look empty
                 if (chunk.error) {
-                    console.error('[AgentCRM] erreur Ollama en streaming :', chunk.error);
+                    console.error('[AgentCRM] Ollama streaming error:', chunk.error);
                     throw new Error(chunk.error);
                 }
                 const msg = chunk.message;
@@ -236,10 +234,10 @@ export class OllamaService {
                     finalMessage.content += msg.content;
                     options!.onToken!(msg.content);
                 }
-                // tool_calls arrivent en fragments : index + function{name,arguments}
+                // tool_calls arrive as fragments: index + function{name,arguments}
                 if (msg.tool_calls) {
                     for (const tc of msg.tool_calls) {
-                        // L'index peut être au niveau du tool_call ou dans function
+                        // The index can be at the tool_call level or in function
                         const idx = (tc as any).index ?? tc.function?.index ?? toolCallBuffers.length;
                         if (!toolCallBuffers[idx]) {
                             toolCallBuffers[idx] = {
@@ -252,7 +250,7 @@ export class OllamaService {
                             toolCallBuffers[idx].function.name += tc.function.name;
                         }
                         if (tc.function?.arguments) {
-                            // En streaming les arguments arrivent en fragments de chaîne
+                            // While streaming, arguments arrive as string fragments
                             const fragment = tc.function.arguments;
                             toolCallBuffers[idx].function.arguments += typeof fragment === 'string' ? fragment : JSON.stringify(fragment);
                         }
@@ -263,7 +261,7 @@ export class OllamaService {
 
         finalMessage.tool_calls = toolCallBuffers.length ? toolCallBuffers : undefined;
         console.log(
-            `[AgentCRM] chat ← ${finalMessage.content.length} car. de contenu, ` +
+            `[AgentCRM] chat ← ${finalMessage.content.length} chars of content, ` +
             `${toolCallBuffers.length} tool_call(s)` +
             (toolCallBuffers.length
                 ? ` [${toolCallBuffers.map((tc: any) => `${tc.function.name}(${tc.function.arguments})`).join(' | ')}]`
@@ -273,17 +271,17 @@ export class OllamaService {
     }
 
     /**
-     * Test de connexion avec notification
+     * Connection test with a notification
      */
     async testConnection(): Promise<void> {
-        const notice = new Notice('🔄 Test de connexion à Ollama...', 0);
-        
+        const notice = new Notice(t('ollama.testing'), 0);
+
         try {
             const available = await this.isAvailable();
-            
+
             if (!available) {
                 notice.hide();
-                new Notice(`❌ Ollama n'est pas accessible à ${this.options.url}`, 5000);
+                new Notice(t('ollama.notAccessibleNotice', { url: this.options.url }), 5000);
                 return;
             }
 
@@ -294,18 +292,21 @@ export class OllamaService {
 
             if (!modelExists) {
                 new Notice(
-                    `⚠️ Le modèle "${this.options.model}" n'est pas installé. Modèles disponibles: ${models.join(', ')}`,
+                    t('ollama.modelMissingNotice', {
+                        model: this.options.model,
+                        models: models.join(', ')
+                    }),
                     8000
                 );
             } else {
                 new Notice(
-                    `✅ Ollama connecté ! Modèle "${this.options.model}" prêt.`,
+                    t('ollama.connectedNotice', { model: this.options.model }),
                     3000
                 );
             }
         } catch (error: any) {
             notice.hide();
-            new Notice(`❌ Erreur: ${error.message}`, 5000);
+            new Notice(t('ollama.errorNotice', { message: error.message }), 5000);
         }
     }
 }
