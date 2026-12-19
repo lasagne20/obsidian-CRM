@@ -5,6 +5,13 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3] - 2026-12-19
+
+### 🏷️ Plugin ID: `markdown-crm`
+Store submission requirements: the plugin ID must be lowercase, hyphen-separated and must not contain "Obsidian". The ID changed from `obsidian-CRM` to `markdown-crm`.
+- Existing BRAT installs keep working, but Obsidian treats the renamed ID as a new plugin: remove the old one and reinstall (settings in `data.json` need to be re-entered).
+- Repository and display name ("Markdown CRM") are unchanged.
+
 ## [1.1.2] - 2026-12-19
 
 ### ⚙️ Generic named defaults (per class)
