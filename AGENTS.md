@@ -1,6 +1,6 @@
-# obsidian-CRM — Instructions projet
+# markdown-crm — Instructions projet
 
-Obsidian plugin consuming the `markdown-crm` library (repo `lasagne20/Markdown-CRM`).
+Plugin Obsidian (dossier local `markdown-crm`, repo GitHub `lasagne20/obsidian-CRM`) consommant la bibliothèque `markdown-crm`.
 Entry point `main.ts` (class `CRM extends Plugin`), settings in `settings.ts`, Obsidian adapter in `src/App.ts`.
 
 ## Language conventions (mandatory for every new feature)
