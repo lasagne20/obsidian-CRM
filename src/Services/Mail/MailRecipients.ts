@@ -85,9 +85,6 @@ async function findLinkedPersons(app: App, vault: Vault, fiche: any): Promise<an
         persons.sort((a, b) =>
             String(a.getName?.() ?? '').localeCompare(String(b.getName?.() ?? ''))
         );
-        console.log(
-            `MailRecipients: ${persons.length} linked person(s) for ${path}`
-        );
         return persons;
     } catch (err) {
         console.error('MailRecipients: could not find the linked persons', err);

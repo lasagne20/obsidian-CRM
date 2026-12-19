@@ -56,16 +56,13 @@ export class EntityExtractor {
         // When class names were explicitly set, use them
         if (this.classNamesExplicitlySet) {
             if (this.availableClassNames.length === 0) {
-                console.log('Class names explicitly set to empty array');
                 return [];
             }
             
-            console.log(`📋 Loading ${this.availableClassNames.length} classes:`, this.availableClassNames);
             for (const className of this.availableClassNames) {
                 try {
                     const config = await configManager.getClassConfig(className);
                     classConfigs.push(config);
-                    console.log(`✅ Loaded config for ${className}`);
                 } catch (error: any) {
                     console.warn(`Could not load config for class ${className}:`, error);
                 }
@@ -74,12 +71,10 @@ export class EntityExtractor {
         }
 
         // Fallback: try auto-detection
-        console.log('No class names provided, trying auto-detection...');
         try {
             // Try to get them from configManager.configs
             if (configManager.configs && typeof configManager.configs === 'object') {
                 const configKeys = Object.keys(configManager.configs);
-                console.log(`📋 Found ${configKeys.length} configs in configManager:`, configKeys);
                 for (const className of configKeys) {
                     try {
                         const config = await configManager.getClassConfig(className);
@@ -93,7 +88,6 @@ export class EntityExtractor {
             console.error('Error loading classes:', error);
         }
 
-        console.log(`✅ Loaded ${classConfigs.length} class configs`);
         return classConfigs;
     }
 
@@ -263,15 +257,10 @@ IMPORTANT:
         text: string,
         context?: { currentFile?: string; currentClass?: string }
     ): Promise<ExtractionResult> {
-        console.log('\n===== ENTITY EXTRACTION START =====');
-        console.log('📝 Input text:', text);
-        console.log('📋 Context:', context);
         
         try {
             // Load the available classes
             const classConfigs = await this.loadAvailableClasses();
-            console.log('Available classes:', classConfigs.map(c => c.className));
-
             if (classConfigs.length === 0) {
                 console.error('No classes available!');
                 return {
@@ -284,34 +273,18 @@ IMPORTANT:
             const systemPrompt = this.buildSystemPrompt(classConfigs);
             const userPrompt = this.buildUserPrompt(text, context);
 
-            console.log('System prompt length:', systemPrompt.length);
-            console.log('User prompt:', userPrompt);
-
             // Call Ollama
-            console.log('Calling Ollama API...');
             const response = await this.ollamaService.generateJSON<OllamaExtractionResponse>(
                 userPrompt,
                 systemPrompt
             );
 
-            console.log('Raw Ollama response:', JSON.stringify(response, null, 2));
-
             // Detect existing wikilinks to filter them out
             const existingWikilinks = this.extractExistingWikilinks(text);
-            console.log('Existing wikilinks to exclude:', existingWikilinks);
-
             // Transform the response into ExtractedEntity[]
-            console.log('Existing wikilinks to exclude:', existingWikilinks);
-
             // Transform the response into ExtractedEntity[]
             const entities: ExtractedEntity[] = response.entities
                 .map((entity, i) => {
-                    console.log(`Entity ${i + 1}:`, {
-                        type: entity.type,
-                        confidence: entity.confidence,
-                        data: entity.data
-                    });
-
                     return {
                         className: entity.type,
                         confidence: entity.confidence,
@@ -323,20 +296,13 @@ IMPORTANT:
                     // Filter out entities that match existing wikilinks
                     const entityName = entity.properties.nom || entity.properties.name;
                     if (entityName && existingWikilinks.includes(entityName)) {
-                        console.log(`Filtering out existing entity: ${entityName}`);
                         return false;
                     }
                     return true;
                 });
 
-            console.log('EXTRACTION SUMMARY:');
-            console.log('  Total entities:', entities.length);
             entities.forEach((e, i) => {
-                console.log(`  ${i + 1}. ${e.className} (confidence: ${e.confidence})`);
-                console.log('     Properties:', Object.keys(e.properties));
             });
-            console.log('===== ENTITY EXTRACTION END =====\n');
-
             return {
                 entities,
                 rawResponse: JSON.stringify(response)
@@ -345,7 +311,6 @@ IMPORTANT:
         } catch (error: any) {
             console.error('Error extracting entities:', error);
             console.error('   Stack:', error.stack);
-            console.log('===== ENTITY EXTRACTION END (ERROR) =====\n');
             return {
                 entities: [],
                 error: t('entityExtraction.error', { message: error.message })
@@ -374,7 +339,7 @@ IMPORTANT:
             const config: ClassConfig = await configManager.getClassConfig(entity.className);
 
             // Check that the properties exist in the config
-            for (const [propKey, propValue] of Object.entries(entity.properties)) {
+            for (const propKey of Object.keys(entity.properties)) {
                 if (!config.properties[propKey]) {
                     warnings.push(t('entityExtraction.undefinedProperty', {
                         property: propKey,

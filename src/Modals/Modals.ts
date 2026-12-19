@@ -84,10 +84,7 @@ export class ClassFileModals {
         try {
             // Get extended classes (classes that inherit from requested classes)
             const expandedClassNames = await this.vault.getExtendedClasses(classNames);
-            
-            if (expandedClassNames.length > classNames.length) {
-            }
-            
+
             // Load class constructor
             let ClassConstructor: any = null;
             const classes = (this.vault.constructor as any).classes;

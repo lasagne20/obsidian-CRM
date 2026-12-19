@@ -40,8 +40,6 @@ export class FileFolderManager {
             
             // Setup breadcrumb click handlers
             this.setupBreadcrumbHandlers();
-            
-        } else {
         }
     }
 
@@ -91,7 +89,7 @@ export class FileFolderManager {
     private resolveBreadcrumbNote(crumb: HTMLElement): TFile | null {
         const file = this.getFileOfCrumbLeaf(crumb);
         if (file) {
-            const header = crumb.closest('.view-header') as HTMLElement | null;
+            const header = crumb.closest('.view-header');
             if (header) {
                 const crumbs = Array.from(header.querySelectorAll('.view-header-breadcrumb'));
                 const index = crumbs.indexOf(crumb);
@@ -117,10 +115,10 @@ export class FileFolderManager {
         const folderName = crumb.getAttribute('aria-label') || crumb.textContent?.trim();
         if (!folderName) return null;
 
-        const folders = this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder && f.name === folderName);
+        const folders = this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && f.name === folderName);
         for (const folder of folders) {
-            if (this.hasFolderNote(folder as TFolder)) {
-                const note = this.app.vault.getAbstractFileByPath(this.getFolderNotePath(folder as TFolder));
+            if (this.hasFolderNote(folder)) {
+                const note = this.app.vault.getAbstractFileByPath(this.getFolderNotePath(folder));
                 if (note instanceof TFile) {
                     return note;
                 }
@@ -137,7 +135,7 @@ export class FileFolderManager {
         let file: TFile | null = null;
         this.app.workspace.iterateAllLeaves((leaf: any) => {
             if (file) return;
-            const container = leaf?.containerEl as HTMLElement | undefined;
+            const container = leaf?.containerEl;
             if (container && container.contains(crumb)) {
                 file = (leaf.view as any)?.file ?? null;
             }
@@ -326,26 +324,18 @@ export class FileFolderManager {
 
         // Use setTimeout to ensure DOM is ready
         window.setTimeout(() => {
-            let foldersWithNotes = 0;
-            let hiddenFiles = 0;
-            
             // Process all folders
             this.app.vault.getAllLoadedFiles().forEach(file => {
                 if (file instanceof TFolder) {
                     if (this.hasFolderNote(file)) {
                         this.updateFolderStyle(file);
-                        foldersWithNotes++;
                     }
                 } else if (file instanceof TFile) {
                     if (this.isFolderNote(file)) {
                         this.updateFileStyle(file);
-                        hiddenFiles++;
                     }
                 }
             });
-            
-            if (foldersWithNotes > 0 || hiddenFiles > 0) {
-            }
         }, 100);
     }
 
@@ -615,14 +605,14 @@ export class FileFolderManager {
         // Add folder note option to folder context menu
         plugin.registerEvent(
             this.app.workspace.on('file-menu', (menu: Menu, file: TAbstractFile) => {
-                if (file instanceof TFile) return; // Only for folders
+                if (!(file instanceof TFolder)) return; // Only for folders
                 
                 menu.addItem((item) =>
                     item
                         .setTitle(t('folderNotes.createOrOpen'))
                         .setIcon('folder')
                         .onClick(async () => {
-                            const folderNote = this.getFolderNotePath(file as TFolder);
+                            const folderNote = this.getFolderNotePath(file);
                             const existingFile = this.app.vault.getAbstractFileByPath(folderNote);
                             
                             if (existingFile instanceof TFile) {

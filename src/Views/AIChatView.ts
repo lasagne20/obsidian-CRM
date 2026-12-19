@@ -282,7 +282,6 @@ export class AIChatView extends ItemView {
             if (!results.length) {
                 return JSON.stringify({ resultats: [], total: 0, suggestion: 'No web result. Reformulate the query.' });
             }
-            console.log(`[AgentCRM] chercher_web "${requete}": ${results.length} result(s)`);
             return JSON.stringify({ resultats: results, total: results.length });
         } catch (e: any) {
             console.warn('[AgentCRM] chercher_web failed:', e?.message);

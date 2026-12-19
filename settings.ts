@@ -38,7 +38,6 @@ export class CRMSettingTab extends PluginSettingTab {
           .setTooltip(t("settings.refreshVault.tooltip"))
           .onClick(async () => {
             try {
-              console.log("Launching refreshAll from settings...");
               button.setButtonText(t("settings.refreshVault.running"));
               button.setDisabled(true);
 

@@ -317,7 +317,6 @@ export class AgentService {
         let metaErrors = 0;
         try {
             const files = await this.vault.listFiles();
-            console.log(`[AgentCRM] chercher "${requete}" (phrase="${phrase}", mots=[${words.join(' ')}]${classe ? `, classe=${classe}` : ''}) sur ${files.length} fichier(s)`);
             for (const file of files) {
                 if (!file.path.endsWith('.md')) continue;
                 scanned++;
@@ -353,7 +352,6 @@ export class AgentService {
                 }
 
                 if (nameMatch || metaMatch) {
-                    console.log(`[AgentCRM]   match ${nameMatch ? '(name)' : '(metadata)'}: ${file.path}`);
                     this.lastReferencedPaths.push(file.path);
                     results.push({
                         chemin: file.path,
@@ -377,7 +375,6 @@ export class AgentService {
                     suggestion: 'No result. Try again with shorter, distinct keywords (e.g. a family name, a city), or several separate searches.'
                 });
             }
-            console.log(`[AgentCRM] chercher: ${scanned} file(s) scanned${metaErrors ? `, ${metaErrors} metadata error(s)` : ''}, ${results.length} result(s)`);
             return JSON.stringify({ resultats: results, total: results.length });
         } catch (error: any) {
             return JSON.stringify({ error: error.message });
@@ -395,10 +392,9 @@ export class AgentService {
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
-            .replace(/[-_.,;:'"()\[\]]/g, ' ')
+            .replace(/[-_.,;:'"()[\]]/g, ' ')
             .replace(/\s+/g, ' ')
-            .trim();
-    }
+            .trim();    }
 
     /** Stop words ignored in word-based matching (sentence queries) */
     static readonly SEARCH_STOPWORDS: Set<string> = new Set([
@@ -639,7 +635,6 @@ export class AgentService {
 
             if (response.tool_calls?.length) {
                 toolsUsed = true;
-                console.log(`[AgentCRM] iteration ${i + 1}: ${response.tool_calls.length} tool_call(s) requested`);
                 // Arguments as OBJECTS in the history: Ollama rejects with
                 // HTTP 400 any tool_call whose arguments are a JSON string
                 messages.push({
@@ -653,18 +648,12 @@ export class AgentService {
                     // handle both
                     const rawArgs = toolCall.function?.arguments;
                     const args: any = parseToolArgs(rawArgs);
-                    console.log(
-                        `[AgentCRM] tool ${toolCall.function.name} | raw args (${typeof rawArgs}):`,
-                        rawArgs, '| parsed:', JSON.stringify(args)
-                    );
                     const result = await this.executeTool(toolCall.function.name, args);
                     toolCallCount++;
-                    console.log(`[AgentCRM] result ${toolCall.function.name} (${result.length} chars):`, result.slice(0, 300));
                     messages.push({ role: 'tool', content: result, tool_name: toolCall.function.name });
                 }
                 continue;
             }
-            console.log(`[AgentCRM] iteration ${i + 1}: final answer (${response.content?.length ?? 0} chars)`);
 
             // Investigation guardrails (a single reminder in total):
             //  a) answer with NO tool at all: remind to search first;

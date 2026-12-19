@@ -123,7 +123,7 @@ export class MultiFileSearchModal extends FileSearchModal {
             if (this.selectedItems.includes(file)) {
                 el.classList.add("multi-file-search-modal-selected");
                 // Add a check icon if selected
-                const icon = document.createElement("span");
+                const icon = createSpan();
                 setIcon(icon, "circle-check-big");
                 icon.addClass('crm-chip-check-icon');
                 el.prepend(icon);
@@ -136,7 +136,7 @@ export class MultiFileSearchModal extends FileSearchModal {
             if (item.item === this.choosed) {
                 el.classList.add("multi-file-search-modal-selected");
                 // Add a check icon if this Create option is chosen
-                const icon = document.createElement("span");
+                const icon = createSpan();
                 setIcon(icon, "circle-check-big");
                 icon.addClass('crm-chip-check-icon');
                 el.prepend(icon);

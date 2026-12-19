@@ -151,10 +151,6 @@ export class OllamaService {
         }
 
         const stream = !!options?.onToken;
-        console.log(
-            `[AgentCRM] chat → model=${this.options.model}, ${messages.length} message(s) [${messages.map((m: any) => m.role).join(', ')}], ` +
-            `${options?.tools?.length ?? 0} tool(s), ${stream ? 'streaming' : 'non-streaming'}`
-        );
         const requestBody: any = {
             model: this.options.model,
             messages,
@@ -238,7 +234,7 @@ export class OllamaService {
                 if (msg.tool_calls) {
                     for (const tc of msg.tool_calls) {
                         // The index can be at the tool_call level or in function
-                        const idx = (tc as any).index ?? tc.function?.index ?? toolCallBuffers.length;
+                        const idx = tc.index ?? tc.function?.index ?? toolCallBuffers.length;
                         if (!toolCallBuffers[idx]) {
                             toolCallBuffers[idx] = {
                                 id: tc.id || `call_${idx}`,
@@ -260,13 +256,6 @@ export class OllamaService {
         }
 
         finalMessage.tool_calls = toolCallBuffers.length ? toolCallBuffers : undefined;
-        console.log(
-            `[AgentCRM] chat ← ${finalMessage.content.length} chars of content, ` +
-            `${toolCallBuffers.length} tool_call(s)` +
-            (toolCallBuffers.length
-                ? ` [${toolCallBuffers.map((tc: any) => `${tc.function.name}(${tc.function.arguments})`).join(' | ')}]`
-                : '')
-        );
         return finalMessage;
     }
 

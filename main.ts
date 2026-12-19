@@ -520,7 +520,7 @@ export default class CRM extends Plugin {
       view.addClass('crm-properties-hidden');
 
       // Create wrapper for custom display
-      const wrapper = document.createElement('div');
+      const wrapper = createDiv();
       wrapper.addClass('crm-custom-display');
       wrapper.appendChild(customDisplay);
       // Tag the rendering with its file: the come-back-to-note
@@ -554,7 +554,7 @@ export default class CRM extends Plugin {
     // has created the vault. Without registration, these blocks stayed
     // stuck on "loading..." forever. initializePlugin() re-renders them
     // once ready.
-    const block = document.createElement('div');
+    const block = createDiv();
     block.className = 'crm-dashboard-block';
     el.appendChild(block);
 
@@ -563,7 +563,7 @@ export default class CRM extends Plugin {
     this.dashboardBlocks.push({ el: block, source });
 
     if (!this.vault) {
-      const loading = document.createElement('div');
+      const loading = createDiv();
       loading.className = 'crm-dashboard-error';
       loading.textContent = t('dashboard.pluginLoading');
       block.appendChild(loading);
@@ -579,7 +579,7 @@ export default class CRM extends Plugin {
    * intervals (lib), and the indicator disappears once done.
    */
   private renderDashboardIntoBlock(block: HTMLElement, source: string): void {
-    const loading = document.createElement('div');
+    const loading = createDiv();
     loading.className = 'crm-dashboard-loading';
     loading.textContent = t('dashboard.blockLoading');
     block.appendChild(loading);
@@ -644,11 +644,6 @@ export default class CRM extends Plugin {
                 this.obsidianApp.sendNotice(t('menu.refreshedNotFiled'));
               } else {
                 this.obsidianApp.sendNotice(t('menu.refreshed'));
-              }
-
-              // Log display if available
-              const display = await classe.getDisplay();
-              if (display) {
               }
             } else {
               console.warn("No classe found for file:", file.path);
@@ -718,7 +713,7 @@ export default class CRM extends Plugin {
     let css = '';
     for (const sheet of Array.from(document.styleSheets)) {
       try {
-        for (const rule of Array.from((sheet as CSSStyleSheet).cssRules)) {
+        for (const rule of Array.from(sheet.cssRules)) {
           css += rule.cssText + '\n';
         }
       } catch {
@@ -783,7 +778,7 @@ export default class CRM extends Plugin {
    * open as long as needed.
    */
   private printWithIframe(html: string): void {
-    const iframe = document.createElement('iframe');
+    const iframe = createEl('iframe');
     iframe.addClass('crm-print-iframe');
     document.body.appendChild(iframe);
 

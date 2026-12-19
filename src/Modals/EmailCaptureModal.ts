@@ -164,7 +164,7 @@ export class EmailCaptureModal extends Modal {
                                 new Notice(t('emailCapture.creationCancelled'));
                                 return;
                             }
-                            const classe = await (this.vault as any).getFromFile(createdFile.file as any);
+                            const classe = await this.vault.getFromFile(createdFile.file);
                             if (!classe) {
                                 new Notice(t('emailCapture.createdNotLoaded'));
                                 return;
@@ -230,8 +230,8 @@ export class EmailCaptureModal extends Modal {
         const section = this.resultSection;
         if (!section) { return; }
         const modals = new ClassFileModals(
-            this.app as any,
-            this.vault as any,
+            this.app,
+            this.vault,
             this.obsidianApp,
             async () => {}
         );

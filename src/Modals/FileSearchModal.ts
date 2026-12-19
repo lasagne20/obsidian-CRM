@@ -114,7 +114,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             .join('.*?');
         try {
             return new RegExp(pattern);
-        } catch (error) {
+        } catch {
             return null;
         }
     }
@@ -196,7 +196,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         // filter — same chips and same secondary search text as the
         // filtered list
         const sourceItems = this.cachedUnfilteredItems ?? this.cachedItems;
-        const files = (sourceItems ?? this.getItems()).filter(item => typeof item !== 'string') as TFile[];
+        const files = (sourceItems ?? this.getItems()).filter((item): item is TFile => typeof item !== 'string');
         const values = new Map<TFile, Record<string, any>>();
         const chipsByName = new Map(chips.map(chip => [chip.name, chip]));
 
@@ -242,7 +242,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                                 record[propName] = property
                                     ? await property.read(classe)
                                     : await classe.getPropertyValue(propName);
-                            } catch (error) {
+                            } catch {
                                 // Value stays undefined; chips skip it, sort puts it last
                             }
                         }
@@ -274,12 +274,12 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         if (this.inputEl) {
             try {
                 (this.inputEl as any).trigger?.('input');
-            } catch (error) {
+            } catch {
                 // Noop
             }
             try {
                 this.inputEl.dispatchEvent(new Event('input'));
-            } catch (error) {
+            } catch {
                 // Noop
             }
         }
@@ -307,12 +307,12 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             if (this.inputEl) {
                 try {
                     (this.inputEl as any).trigger?.('input');
-                } catch (error) {
+                } catch {
                     // Noop
                 }
                 try {
                     this.inputEl.dispatchEvent(new Event('input'));
-                } catch (error) {
+                } catch {
                     // Noop
                 }
             }

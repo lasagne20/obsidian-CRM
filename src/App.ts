@@ -72,7 +72,7 @@ export class ObsidianApp implements IApp {
             if (!folder) {
                 try {
                     await this.app.vault.createFolder(folderPath);
-                } catch (error) {
+                } catch {
                     // Folder might already exist or be created by concurrent operation
                 }
             }
@@ -86,12 +86,11 @@ export class ObsidianApp implements IApp {
         const abstractFile = this.app.vault.getAbstractFileByPath(file.path);
         if (abstractFile instanceof TFile || abstractFile instanceof TFolder) {
             try {
-                // force: true is MANDATORY for folders — Obsidian refuses
-                // vault.delete(TFolder) without force, even empty
-                // (SystemError "rm returned EISDIR"). The library only
-                // deletes empty or already-merged folders, so forcing is
-                // risk-free.
-                await this.app.vault.delete(abstractFile, true);
+                // trashFile respects the user's "deleted files" setting
+                // (trash / system trash / permanently) and works for both
+                // files and folders — no force needed. The library only
+                // deletes empty or already-merged folders.
+                await this.app.fileManager.trashFile(abstractFile);
             } catch (error) {
                 console.error(`Error deleting ${file.path}:`, error);
                 throw error;
@@ -111,12 +110,6 @@ export class ObsidianApp implements IApp {
         
         try {
             if (abstractFile instanceof TFolder) {
-                // For folders, check whether it is not empty
-                const children = abstractFile.children;
-
-                if (children.length > 0) {
-                }
-
                 // Obsidian can handle moving non-empty folders with rename
                 await this.app.vault.rename(abstractFile, newPath);
 
@@ -268,7 +261,7 @@ export class ObsidianApp implements IApp {
                             ` — check the carriage returns (\\r) in the values`
                         );
                     }
-                } catch (error) {
+                } catch {
                     // Read failures are not this method's concern
                 }
             }
@@ -321,7 +314,7 @@ export class ObsidianApp implements IApp {
                 if (settled) return;
                 settled = true;
                 if (timeout !== undefined) window.clearTimeout(timeout);
-                try { metadataCache.off('changed', handler); } catch (e) { /* noop */ }
+                try { metadataCache.off('changed', handler); } catch { /* noop */ }
                 resolve();
             };
             const handler = (file: any) => {
@@ -341,7 +334,7 @@ export class ObsidianApp implements IApp {
     }
 
     createButton(text: string, onClick: () => void): HTMLButtonElement {
-        const button = document.createElement('button');
+        const button = createEl('button');
         button.textContent = text;
         button.className = 'mod-cta';
         button.onclick = onClick;
@@ -349,14 +342,14 @@ export class ObsidianApp implements IApp {
     }
 
     createInput(type: string, value?: string): HTMLInputElement {
-        const input = document.createElement('input');
+        const input = createEl('input');
         input.type = type;
         if (value) input.value = value;
         return input;
     }
 
     createDiv(className?: string): HTMLDivElement {
-        const div = document.createElement('div');
+        const div = createDiv();
         if (className) div.className = className;
         return div;
     }
@@ -373,19 +366,19 @@ export class ObsidianApp implements IApp {
     // Converter helpers - made public so they can be used by the plugin
     public toIFile(tfile: TFile, includeRelations: boolean = true): IFile {
         const parent = (includeRelations && tfile.parent) 
-            ? this.toIFolderShallow(tfile.parent as TFolder) 
+            ? this.toIFolderShallow(tfile.parent) 
             : undefined;
         
         // Get children if this is a folder-file (e.g., MyFile/MyFile.md)
         const children: (IFile | IFolder)[] = [];
         if (includeRelations && tfile.parent) {
-            const folderName = (tfile.parent as TFolder).name;
+            const folderName = (tfile.parent).name;
             const fileBasename = tfile.basename;
             
             // Check if file is in a folder with the same name (folder-file pattern)
             if (folderName === fileBasename) {
                 // Get all children in the parent folder (recursively including subfolders)
-                this.collectChildrenRecursive(tfile.parent as TFolder, tfile.path, children);
+                this.collectChildrenRecursive(tfile.parent, tfile.path, children);
             }
         }
         
@@ -419,7 +412,7 @@ export class ObsidianApp implements IApp {
 
     // Shallow folder conversion - only basic info + parent, no deep children
     private toIFolderShallow(tfolder: TFolder): IFolder {
-        const parent = tfolder.parent ? this.toIFolderShallow(tfolder.parent as TFolder) : undefined;
+        const parent = tfolder.parent ? this.toIFolderShallow(tfolder.parent) : undefined;
         
         return {
             path: tfolder.path,
@@ -430,7 +423,7 @@ export class ObsidianApp implements IApp {
     }
 
     public toIFolder(tfolder: TFolder, includeChildren: boolean = true): IFolder {
-        const parent = tfolder.parent ? this.toIFolderShallow(tfolder.parent as TFolder) : undefined;
+        const parent = tfolder.parent ? this.toIFolderShallow(tfolder.parent) : undefined;
         
         const children: (IFile | IFolder)[] = [];
         if (includeChildren) {
@@ -705,7 +698,7 @@ export class ObsidianApp implements IApp {
                             
                             try {
                                 // Get the class constructor
-                                const classeConstructors = (vault.constructor as any).classes;
+                                const classeConstructors = vault.constructor.classes;
                                 let ClassConstructor = null;
                                 
                                 for (const className of classes) {

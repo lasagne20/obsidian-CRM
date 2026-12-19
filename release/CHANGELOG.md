@@ -5,6 +5,15 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.6] - 2026-12-19
+
+### 🧹 Lint cleanup (store review)
+- `createEl`/`createDiv`/`createSpan` helpers instead of `document.createElement`.
+- Deletion now goes through `FileManager.trashFile()` — respects the user's "deleted files" setting (files and merged folders go to the trash instead of being force-deleted).
+- Removed unnecessary type assertions and `TFolder` casts (narrowed with `instanceof` / type predicates).
+- Removed ~40 debug `console.log` calls and empty leftover blocks.
+- Removed unused catch bindings and variables.
+
 ## [1.1.5] - 2026-12-19
 
 ### 🏪 Community store compliance
