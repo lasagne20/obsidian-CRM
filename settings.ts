@@ -143,33 +143,29 @@ export class CRMSettingTab extends PluginSettingTab {
         });
     };
 
-    addClassDropdown(
-      t("settings.defaultCommercial.name"),
-      "Commercial",
-      this.plugin.settings.defaultCommercial,
-      async (value) => {
-        this.plugin.settings.defaultCommercial = value;
-        // The vault received a copy of the settings at startup: keep it up to date
-        if (this.plugin.vault) {
-          this.plugin.vault.settings.defaultCommercial = value;
+    // One card per named default actually used by the class configs
+    // (defaultValue: "default<X>" found in the YAML files). Classes
+    // without a named default show no card.
+    for (const className of this.plugin.usedDefaultClasses ?? []) {
+      const value = this.plugin.settings.defaultByClass?.[className] ?? "";
+      addClassDropdown(
+        t("settings.defaultByClass.name", { className }),
+        className,
+        value,
+        async (newValue) => {
+          if (!this.plugin.settings.defaultByClass) {
+            this.plugin.settings.defaultByClass = {};
+          }
+          this.plugin.settings.defaultByClass[className] = newValue;
+          // The vault received a copy of the settings at startup: keep it up to date
+          if (this.plugin.vault?.settings) {
+            this.plugin.vault.settings.defaultByClass =
+              this.plugin.settings.defaultByClass;
+          }
+          await this.plugin.saveSettings();
         }
-        await this.plugin.saveSettings();
-      }
-    );
-
-    addClassDropdown(
-      t("settings.defaultAnimateur.name"),
-      "Animateur",
-      this.plugin.settings.defaultAnimateur,
-      async (value) => {
-        this.plugin.settings.defaultAnimateur = value;
-        // The vault received a copy of the settings at startup: keep it up to date
-        if (this.plugin.vault) {
-          this.plugin.vault.settings.defaultAnimateur = value;
-        }
-        await this.plugin.saveSettings();
-      }
-    );
+      );
+    }
 
     // Template folder
     new Setting(containerEl)

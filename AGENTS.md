@@ -24,6 +24,14 @@ Entry point `main.ts` (class `CRM extends Plugin`), settings in `settings.ts`, O
 - Default paths for a fresh install: `configPath: "config"`, `templateFolder: "Templates"`. Existing installs keep their `data.json` values.
 - `main.ts` `resolveConfigPath()` normalizes a leading `./` and falls back to `config` when the configured folder does not exist. Both the Vault and `loadClassNamesFromConfig()` (which registers the per-class `Open/Create: <Class>` commands) go through it — keep them in sync.
 
+## Named defaults per class (defaultByClass)
+
+- Convention: a property configured with `default: "default<ClassName>"` (e.g. `defaultCommercial`, `defaultOfficer`) resolves to the wikilink of the default file of that class. ANY class name works — never hardcode a list of default names.
+- Storage: `settings.defaultByClass` is a map `className -> file name`. Legacy flat fields (`defaultCommercial`, `defaultAnimateur`) are migrated in `loadSettings()`; the library also falls back to them.
+- Resolution lives in the library: `resolveNamedDefaultValue()` (`markdown-crm/src/utils/Utils.ts`) — regex `^default([A-Z][A-Za-z0-9]*)$` → `settings.defaultByClass[className]`.
+- Settings page: cards are AUTO-DETECTED from the class YAMLs (`main.ts` `loadUsedDefaultClasses()` scans every `defaultValue: "default<X>"` in the config folder, refreshed by the "Reload classes" button). One dropdown per detected class, listing the files of that class. Do NOT add hardcoded default cards.
+- To read a default in plugin code: `settings.defaultByClass?.['<Class>']` (see `EmailCaptureModal`).
+
 ## Build & test
 
 - `npm run build` (esbuild) produces `main.js` (gitignored; copied to `release/` for release assets). `npx tsc --noEmit` has known pre-existing errors (lib + DOM lib tweaks) — check only that no NEW error appears on edited files.

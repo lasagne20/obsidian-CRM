@@ -288,8 +288,9 @@ export class EmailCaptureModal extends Modal {
             return;
         }
         const service = new EmailIngestionService(this.vault as any);
-        const interlocuteur = this.settings?.defaultCommercial
-            ? `[[${this.settings.defaultCommercial}]]`
+        const defaultCommercial = this.settings?.defaultByClass?.['Commercial'];
+        const interlocuteur = defaultCommercial
+            ? `[[${defaultCommercial}]]`
             : undefined;
         try {
             const result = await service.ingest(this.selectedTarget, selected, { interlocuteur });

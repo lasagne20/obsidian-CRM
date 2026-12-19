@@ -21,8 +21,10 @@ interface Settings extends ISettings {
   templateFolder: string;
   dataFile: string;
   personalName: string;
-  defaultCommercial: string;
-  defaultAnimateur: string;
+  // Named defaults per class: className -> file name. Consumed by
+  // properties configured with default: "default<ClassName>" (e.g.
+  // "defaultCommercial"). Legacy flat fields are migrated on load.
+  defaultByClass: Record<string, string>;
   additionalFiles: string[];
   configPath: string;
   enableFolderNotes: boolean;
@@ -51,8 +53,7 @@ const DEFAULT_SETTINGS: Settings = {
   templateFolder: "Templates",
   dataFile: "",
   personalName: "",
-  defaultCommercial: "",
-  defaultAnimateur: "",
+  defaultByClass: {},
   tooltipType: "aria-label",
   additionalFiles: [],
   configPath: "config",
@@ -96,6 +97,9 @@ export default class CRM extends Plugin {
   private folderManager: FileFolderManager | null = null;
   private classFileModals: ClassFileModals | null = null;
   public loadedClassNames: string[] = [];
+  // Named defaults used by the class configs (e.g. ["Commercial",
+  // "Officer"]), collected by loadUsedDefaultClasses for the settings page
+  public usedDefaultClasses: string[] = [];
   public ollamaService: OllamaService | null = null;
   public agentService: AgentService | null = null;
   // Pont Obsidian -> Thunderbird pour l'envoi de mails (Ctrl+M)
@@ -164,14 +168,16 @@ export default class CRM extends Plugin {
     this.vault = new Vault(this.obsidianApp, {
       templateFolder: this.settings.templateFolder,
       personalName: this.settings.personalName,
-      defaultCommercial: this.settings.defaultCommercial,
-      defaultAnimateur: this.settings.defaultAnimateur,
+      defaultByClass: this.settings.defaultByClass,
       configPath: configPath
     });
 
     // Load class names from YAML config files
     const knownClasses = await this.loadClassNamesFromConfig();
     this.loadedClassNames = knownClasses; // Store for settings display
+
+    // Detect the named defaults used by the configs (settings page)
+    this.usedDefaultClasses = await this.loadUsedDefaultClasses();
 
     // Initialize AI services (Ollama + agent wired to the markdown-crm API)
     if (this.settings.ollamaEnabled) {
@@ -800,6 +806,19 @@ export default class CRM extends Plugin {
 
   async loadSettings() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    // Migrate legacy flat defaults (defaultCommercial / defaultAnimateur)
+    // into the generic defaultByClass map; existing values keep working
+    this.settings.defaultByClass = this.settings.defaultByClass ?? {};
+    for (const [legacyKey, className] of [
+      ['defaultCommercial', 'Commercial'],
+      ['defaultAnimateur', 'Animateur']
+    ] as const) {
+      const legacy = (this.settings as any)[legacyKey];
+      if (legacy && !this.settings.defaultByClass[className]) {
+        this.settings.defaultByClass[className] = legacy;
+      }
+      delete (this.settings as any)[legacyKey];
+    }
     // Apply the configured UI language ('auto' follows the Obsidian locale)
     setLanguage(
       this.settings.language ?? 'auto',
@@ -900,6 +919,38 @@ export default class CRM extends Plugin {
       return classNames;
     } catch (error) {
       console.error('Error loading class names from config:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Detect the named defaults actually used by the class configs: every
+   * `defaultValue: "default<ClassName>"` occurrence in the YAML files
+   * (including nested object properties). Drives the generic settings
+   * cards - classes without a named default show no card.
+   */
+  async loadUsedDefaultClasses(): Promise<string[]> {
+    try {
+      const configPath = this.resolveConfigPath();
+      const configFolder = this.app.vault.getAbstractFileByPath(configPath);
+      if (!configFolder || !('children' in configFolder)) {
+        return [];
+      }
+
+      const found = new Set<string>();
+      const pattern = /defaultValue:\s*["']?default([A-Z][A-Za-z0-9]*)["']?/g;
+      for (const file of (configFolder as any).children) {
+        if (file.extension === 'yaml') {
+          const content: string = await this.app.vault.read(file);
+          let match: RegExpExecArray | null;
+          while ((match = pattern.exec(content)) !== null) {
+            found.add(match[1]);
+          }
+        }
+      }
+      return Array.from(found);
+    } catch (error) {
+      console.error('Error detecting named defaults from config:', error);
       return [];
     }
   }
