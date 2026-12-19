@@ -101,7 +101,7 @@ export class ThunderbirdBridge {
                         `ThunderbirdBridge: port ${ThunderbirdBridge.PORT} busy ` +
                         '(Obsidian reload?), retrying in 10 s'
                     );
-                    setTimeout(() => this.start(), 10000);
+                    window.setTimeout(() => this.start(), 10000);
                 } else {
                     console.error('ThunderbirdBridge: local server unavailable', err);
                 }
@@ -125,12 +125,12 @@ export class ThunderbirdBridge {
     requestHistory(address: string, timeoutMs: number = 5000): Promise<MailThread[] | null> {
         const requestId = `req-${Date.now()}-${++this.requestCounter}`;
         return new Promise((resolve) => {
-            const timer = setTimeout(() => {
+            const timer = window.setTimeout(() => {
                 this.historyResponses.delete(requestId);
                 resolve(null);
             }, timeoutMs);
             this.historyResponses.set(requestId, (threads: MailThread[]) => {
-                clearTimeout(timer);
+                window.clearTimeout(timer);
                 resolve(threads);
             });
             this.historyRequests.push({ requestId, address });

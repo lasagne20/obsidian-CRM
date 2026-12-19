@@ -14,20 +14,18 @@ export class CRMSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: t("settings.title") });
+    new Setting(containerEl).setName(t("settings.title")).setHeading();
 
     // Show the loaded classes
-    const classesInfo = containerEl.createDiv({ cls: "setting-item-description" });
-    classesInfo.style.marginBottom = "20px";
-    classesInfo.style.padding = "10px";
-    classesInfo.style.backgroundColor = "var(--background-secondary)";
-    classesInfo.style.borderRadius = "5px";
+    const classesInfo = containerEl.createDiv({ cls: "crm-classes-info" });
 
     const loadedClasses = this.plugin.loadedClassNames;
     if (loadedClasses && loadedClasses.length > 0) {
-      classesInfo.innerHTML = `<strong>${t("settings.classesLoadedLabel")}</strong> ${loadedClasses.join(", ")}`;
+      classesInfo.createEl("strong", { text: t("settings.classesLoadedLabel") });
+      classesInfo.append(` ${loadedClasses.join(", ")}`);
     } else {
-      classesInfo.innerHTML = `<strong>&#9888;</strong> ${t("settings.noClassesLoaded")}`;
+      classesInfo.createEl("strong", { text: "\u26A0" });
+      classesInfo.append(` ${t("settings.noClassesLoaded")}`);
     }
 
     // Button for a full vault refresh
@@ -47,14 +45,14 @@ export class CRMSettingTab extends PluginSettingTab {
               await this.plugin.vault.refreshAll();
 
               button.setButtonText(t("settings.refreshVault.done"));
-              setTimeout(() => {
+              window.setTimeout(() => {
                 button.setButtonText(t("settings.refreshVault.button"));
                 button.setDisabled(false);
               }, 2000);
             } catch (error) {
               console.error("Error during refreshAll:", error);
               button.setButtonText(t("settings.refreshVault.error"));
-              setTimeout(() => {
+              window.setTimeout(() => {
                 button.setButtonText(t("settings.refreshVault.button"));
                 button.setDisabled(false);
               }, 2000);
@@ -199,7 +197,7 @@ export class CRMSettingTab extends PluginSettingTab {
             // Re-initialize the vault with the new path
             await this.plugin.initializePlugin();
             button.setButtonText(t("settings.reloadClasses.done"));
-            setTimeout(() => {
+            window.setTimeout(() => {
               button.setButtonText(t("settings.reloadClasses.button"));
             }, 2000);
           });
@@ -217,7 +215,7 @@ export class CRMSettingTab extends PluginSettingTab {
       });
 
     // Formatting settings section
-    containerEl.createEl("h3", { text: t("settings.formattingSection") });
+    new Setting(containerEl).setName(t("settings.formattingSection")).setHeading();
 
     // Phone format
     new Setting(containerEl)
@@ -342,7 +340,7 @@ export class CRMSettingTab extends PluginSettingTab {
       });
 
     // Folder notes section
-    containerEl.createEl("h3", { text: t("settings.folderNotesSection") });
+    new Setting(containerEl).setName(t("settings.folderNotesSection")).setHeading();
 
     // Enable folder notes
     new Setting(containerEl)
@@ -399,7 +397,7 @@ export class CRMSettingTab extends PluginSettingTab {
       });
 
     // ============ Artificial intelligence (Ollama) ============
-    containerEl.createEl("h3", { text: t("settings.aiSection") });
+    new Setting(containerEl).setName(t("settings.aiSection")).setHeading();
 
     // Enable the AI
     new Setting(containerEl)

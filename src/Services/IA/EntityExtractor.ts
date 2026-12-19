@@ -4,8 +4,7 @@ import {
     ClassConfig,
     ExtractedEntity,
     ExtractionResult,
-    OllamaExtractionResponse,
-    PropertyConfig
+    OllamaExtractionResponse
 } from './types';
 import { t } from '../../i18n';
 

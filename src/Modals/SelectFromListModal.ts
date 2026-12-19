@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, FuzzyMatch } from 'obsidian';
+import { App, FuzzySuggestModal } from 'obsidian';
 
 /**
  * Modal to select an item from a list with fuzzy search
@@ -57,7 +57,7 @@ export class SelectFromListModal<T> extends FuzzySuggestModal<T> {
         // resolving immediately here would return null even when a
         // choice was made. Resolving after a delay lets onChooseItem
         // run first (same workaround as FileSearchModal).
-        setTimeout(() => {
+        window.setTimeout(() => {
             this.onChoose(this.choosed);
         }, 100);
     }

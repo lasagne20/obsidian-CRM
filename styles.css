@@ -3989,3 +3989,47 @@ svg.leaflet-image-layer.leaflet-interactive path {
     top: 0;
     right: 0;
 }
+
+/* --------------------------------------------------------------------------
+   Classes toggled from code (Obsidian guidelines: no static style
+   assignment, no dynamically created <style> elements)
+   -------------------------------------------------------------------------- */
+
+/* Original metadata container hidden by the custom CRM display */
+.crm-metadata-hidden {
+  display: none;
+}
+
+/* Off-screen iframe used by the print fallback (srcdoc + print) */
+.crm-print-iframe {
+  position: fixed;
+  right: 100%;
+  bottom: 100%;
+  width: 794px;
+  height: 1123px;
+  border: 0;
+  visibility: hidden;
+}
+
+/* Settings page: loaded classes info block */
+.crm-classes-info {
+  margin-bottom: 20px;
+  padding: 10px;
+  background-color: var(--background-secondary);
+  border-radius: 5px;
+}
+
+/* Folder notes: variants toggled via body classes by FileFolderManager */
+
+/* Subtle underline for folders that have a folder note */
+body.crm-folder-note-underline .tree-item-self.nav-folder-title.has-folder-note .nav-folder-title-content {
+  text-decoration: underline;
+  text-decoration-color: var(--text-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+/* Hide folder notes from the file explorer */
+body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
+  display: none !important;
+}

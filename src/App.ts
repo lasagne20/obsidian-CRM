@@ -1,6 +1,6 @@
 import { App, Notice, TFile, TFolder, setIcon } from 'obsidian';
 import { IApp, IFile, IFolder, ISettings } from 'markdown-crm';
-import { FileSearchModal, MediaSearchModal, MultiFileSearchModal, SelectFromListModal, MultiSelectFromListModal } from './Modals/index';
+import { MediaSearchModal, MultiFileSearchModal, SelectFromListModal, MultiSelectFromListModal } from './Modals/index';
 import { sanitizeFrontmatter, sanitizeFrontmatterValue } from './Utils/frontmatterSanitizer';
 
 /**
@@ -316,11 +316,11 @@ export class ObsidianApp implements IApp {
         }
         return new Promise<void>((resolve) => {
             let settled = false;
-            let timeout: ReturnType<typeof setTimeout> | undefined;
+            let timeout: number | undefined;
             const finish = () => {
                 if (settled) return;
                 settled = true;
-                if (timeout !== undefined) clearTimeout(timeout);
+                if (timeout !== undefined) window.clearTimeout(timeout);
                 try { metadataCache.off('changed', handler); } catch (e) { /* noop */ }
                 resolve();
             };
@@ -330,7 +330,7 @@ export class ObsidianApp implements IApp {
                     finish();
                 }
             };
-            timeout = setTimeout(finish, timeoutMs);
+            timeout = window.setTimeout(finish, timeoutMs);
             metadataCache.on('changed', handler);
         });
     }
@@ -573,12 +573,12 @@ export class ObsidianApp implements IApp {
         const stableNeeded = 10;     // ~1s without falling back = re-renders done
         let attempts = 0;
         let stable = 0;
-        const timer = setInterval(() => {
+        const timer = window.setInterval(() => {
             attempts++;
             const view = leaf?.view;
             // The leaf switched to another file (manual navigation): give up
             if (openedPath && view?.file?.path && view.file.path !== openedPath) {
-                clearInterval(timer);
+                window.clearInterval(timer);
                 return;
             }
             const container = view?.containerEl as HTMLElement | undefined;
@@ -598,7 +598,7 @@ export class ObsidianApp implements IApp {
             }
             stable = isActive ? stable + 1 : 0;
             if (stable >= stableNeeded || attempts >= maxAttempts) {
-                clearInterval(timer);
+                window.clearInterval(timer);
             }
         }, intervalMs);
     }
@@ -630,7 +630,7 @@ export class ObsidianApp implements IApp {
             this.app.metadataCache.on('changed', handler);
             
             // Fallback timeout after 1 seconds
-            setTimeout(() => {
+            window.setTimeout(() => {
                 if (!resolved) {
                     console.warn(`⏱️ Timeout waiting for metadata update on ${filePath}`);
                     resolved = true;
@@ -644,7 +644,7 @@ export class ObsidianApp implements IApp {
     async waitForMetaDataCacheUpdate(action: () => Promise<void>): Promise<void> {
         await action();
         // Wait a bit for cache to update
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => window.setTimeout(resolve, 100));
     }
 
     async selectMedia(vault: any, message: string): Promise<IFile | null> {

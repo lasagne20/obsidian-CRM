@@ -5,6 +5,17 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.4] - 2026-12-19
+
+### 🏪 Community store compliance (source code review)
+- `minAppVersion` raised to 1.4.5: the plugin uses APIs introduced after 0.15.0 (`processFrontMatter`, button tooltips, string overloads of `getLeaf`).
+- Settings page: headings rendered with `Setting.setHeading()` (consistent UI), loaded-classes info block moved to a CSS class, no direct `innerHTML` assignment.
+- Custom display: the hidden metadata container now uses a CSS class instead of a static style assignment; the print fallback iframe too (and prints via `srcdoc` instead of `document.write`).
+- Folder notes: styles shipped in `styles.css` and toggled via body classes instead of a dynamically created `<style>` element.
+- `onunload` no longer detaches the AI chat view leaves (the view reopens where the user left it).
+- Removed the default hotkeys (Ctrl+M, Ctrl+T): set them in Settings → Hotkeys (default hotkeys conflict with existing ones).
+- Popout-window compatibility: `window.setTimeout` / `window.clearTimeout` / `window.setInterval` / `window.clearInterval` everywhere.
+
 ## [1.1.3] - 2026-12-19
 
 ### 🏷️ Plugin ID: `markdown-crm`

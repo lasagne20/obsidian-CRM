@@ -12,7 +12,6 @@ export interface FolderNoteSettings {
 export class FileFolderManager {
     private app: App;
     private settings: FolderNoteSettings;
-    private styleEl: HTMLStyleElement | null = null;
     private vault: any; // Vault from markdown-crm
     private observer: MutationObserver | null = null;
     private breadcrumbClickHandler: EventListener | null = null;
@@ -32,7 +31,7 @@ export class FileFolderManager {
             this.applyStyles();
             
             // Initial update with delay to ensure DOM is ready
-            setTimeout(() => {
+            window.setTimeout(() => {
                 this.updateAllFolderStyles();
             }, 500);
             
@@ -159,7 +158,7 @@ export class FileFolderManager {
         const checkFileExplorer = () => {
             const leaves = this.app.workspace.getLeavesOfType('file-explorer');
             if (leaves.length === 0) {
-                setTimeout(checkFileExplorer, 500);
+                window.setTimeout(checkFileExplorer, 500);
                 return;
             }
 
@@ -167,7 +166,7 @@ export class FileFolderManager {
             const view = (fileExplorer.view as any);
             
             if (!view || !view.containerEl) {
-                setTimeout(checkFileExplorer, 500);
+                window.setTimeout(checkFileExplorer, 500);
                 return;
             }
 
@@ -175,9 +174,9 @@ export class FileFolderManager {
             this.observer = new MutationObserver(() => {
                 // Debounce updates
                 if ((this as any)._updateTimeout) {
-                    clearTimeout((this as any)._updateTimeout);
+                    window.clearTimeout((this as any)._updateTimeout);
                 }
-                (this as any)._updateTimeout = setTimeout(() => {
+                (this as any)._updateTimeout = window.setTimeout(() => {
                     this.updateAllFolderStyles();
                 }, 100);
             });
@@ -198,52 +197,23 @@ export class FileFolderManager {
      * Apply CSS styles for folder notes
      */
     applyStyles() {
-        // Remove existing style if present
-        if (this.styleEl) {
-            this.styleEl.remove();
-        }
-
-        this.styleEl = document.createElement('style');
-        this.styleEl.id = 'crm-folder-notes-style';
-        
-        let css = '';
-
-        // Underline folders that have a folder note
-        if (this.settings.underlineFolderWithNote) {
-            css += `
-                /* Soulignement subtil pour les dossiers avec folder note */
-                .tree-item-self.nav-folder-title.has-folder-note .nav-folder-title-content {
-                    text-decoration: underline;
-                    text-decoration-color: var(--text-accent);
-                    text-decoration-thickness: 1px;
-                    text-underline-offset: 2px;
-                }
-            `;
-        }
-
-        // Hide folder notes from file explorer
-        if (this.settings.hideInFileExplorer) {
-            css += `
-                .tree-item.nav-file .tree-item-self.is-folder-note {
-                    display: none !important;
-                }
-            `;
-        }
-
-        if (css) {
-            this.styleEl.textContent = css;
-            document.head.appendChild(this.styleEl);
-        }
+        // Style variants live in styles.css and are toggled via body
+        // classes (styles.css is loaded by Obsidian - no dynamic <style>)
+        document.body.classList.toggle(
+            'crm-folder-note-underline',
+            this.settings.underlineFolderWithNote
+        );
+        document.body.classList.toggle(
+            'crm-folder-note-hidden',
+            this.settings.hideInFileExplorer
+        );
     }
 
     /**
      * Remove applied styles
      */
     removeStyles() {
-        if (this.styleEl) {
-            this.styleEl.remove();
-            this.styleEl = null;
-        }
+        document.body.classList.remove('crm-folder-note-underline', 'crm-folder-note-hidden');
     }
 
     /**
@@ -355,7 +325,7 @@ export class FileFolderManager {
         if (!this.settings.enabled) return;
 
         // Use setTimeout to ensure DOM is ready
-        setTimeout(() => {
+        window.setTimeout(() => {
             let foldersWithNotes = 0;
             let hiddenFiles = 0;
             
@@ -390,7 +360,7 @@ export class FileFolderManager {
         
         if (!folderEl) {
             // Retry after a delay if element not found
-            setTimeout(() => {
+            window.setTimeout(() => {
                 const el = this.getFolderElement(folder);
                 if (el && this.hasFolderNote(folder)) {
                     el.classList.add('has-folder-note');
@@ -456,7 +426,7 @@ export class FileFolderManager {
         
         if (!fileEl) {
             // Retry after a delay if element not found
-            setTimeout(() => {
+            window.setTimeout(() => {
                 const el = this.getFileElement(file);
                 if (el) {
                     if (this.isFolderNote(file)) {
@@ -578,7 +548,7 @@ export class FileFolderManager {
             
             if (folder && oldFileName !== newFileName) {
                 // Add delay to let Obsidian finish its automatic link updates first
-                setTimeout(async () => {
+                window.setTimeout(async () => {
                     try {
                         // Calculate new folder path
                         const newFolderPath = folder.path.replace(new RegExp(`/${folder.name}$`), `/${newFileName}`);
@@ -622,7 +592,7 @@ export class FileFolderManager {
             this.breadcrumbClickHandler = null;
         }
         if ((this as any)._updateTimeout) {
-            clearTimeout((this as any)._updateTimeout);
+            window.clearTimeout((this as any)._updateTimeout);
         }
         this.removeStyles();
         this.removeAllFolderClasses();

@@ -938,7 +938,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     onClose(): void {
         super.onClose();
         // Wait for the chosen item
-        setTimeout(() => {
+        window.setTimeout(() => {
             this.onChoose(this.choosed);
         }, 100);
     }

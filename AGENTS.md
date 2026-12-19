@@ -32,6 +32,18 @@ Entry point `main.ts` (class `CRM extends Plugin`), settings in `settings.ts`, O
 - Settings page: cards are AUTO-DETECTED from the class YAMLs (`main.ts` `loadUsedDefaultClasses()` scans every `defaultValue: "default<X>"` in the config folder, refreshed by the "Reload classes" button). One dropdown per detected class, listing the files of that class. Do NOT add hardcoded default cards.
 - To read a default in plugin code: `settings.defaultByClass?.['<Class>']` (see `EmailCaptureModal`).
 
+## Community store lint rules (errors are submission blockers)
+
+- **No default hotkeys** in `addCommand` — users set them in Settings → Hotkeys.
+- **`window.setTimeout` / `window.clearTimeout` / `window.setInterval` / `window.clearInterval`** (popout-window compatibility), never the bare globals. Timer fields are typed `number`.
+- **No static style assignment** (`el.style.x = ...`, `style.cssText`): use a CSS class in `styles.css` (often toggled via `body` classes for conditional styling — see FileFolderManager folder notes).
+- **No dynamically created `<style>` element**: all CSS lives in `styles.css`.
+- **Settings headings**: `new Setting(containerEl).setName(...).setHeading()`, never `createEl("h3")`.
+- **No direct `innerHTML` assignment** in settings/UI code: `createEl` / `setText` / `append`.
+- **`onunload` must not call `detachLeavesOfType`** (resets the user's leaf layout).
+- **`minAppVersion` must cover the newest Obsidian API used** (currently 1.4.5: `processFrontMatter`, button `setTooltip`). When adding an API, check its introduction version and raise `minAppVersion` if needed.
+- Do not print via `document.write` — load the document with `iframe.srcdoc` and print on `onload`.
+
 ## Build & test
 
 - `npm run build` (esbuild) produces `main.js` (gitignored; copied to `release/` for release assets). `npx tsc --noEmit` has known pre-existing errors (lib + DOM lib tweaks) — check only that no NEW error appears on edited files.

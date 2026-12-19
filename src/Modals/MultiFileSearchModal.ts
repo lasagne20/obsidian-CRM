@@ -163,7 +163,7 @@ export class MultiFileSearchModal extends FileSearchModal {
         // IMPORTANT: Obsidian calls close() BEFORE onChooseItem (Enter/click flow).
         // So the selection state (selectedItems / choosed) is NOT final yet here.
         // Build finalSelection inside the timeout, after onChooseItem has run.
-        setTimeout(() => {
+        window.setTimeout(() => {
             const finalSelection: (TFile | string)[] = [...this.selectedItems];
             
             if (this.choosed) {

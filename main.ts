@@ -1,4 +1,4 @@
-import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, TFolder } from 'obsidian';
+import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile } from 'obsidian';
 import * as L from 'leaflet';
 import { Vault, ISettings, DashboardRenderer } from 'markdown-crm';
 import { ObsidianApp } from 'src/App';
@@ -93,7 +93,7 @@ export default class CRM extends Plugin {
   // Vault version at render time, per note path
   private renderedDisplayVersions = new Map<string, number>();
   // Deferred second pass of the refresh (see setDisplayRefreshCallback)
-  private displayRefreshSecondPassTimer: ReturnType<typeof setTimeout> | null = null;
+  private displayRefreshSecondPassTimer: number | null = null;
   private folderManager: FileFolderManager | null = null;
   private classFileModals: ClassFileModals | null = null;
   public loadedClassNames: string[] = [];
@@ -106,7 +106,7 @@ export default class CRM extends Plugin {
   public mailBridge: ThunderbirdBridge | null = null;
   // Blocs crm-display vivants (rendus dans les vues markdown ouvertes)
   private dashboardBlocks: { el: HTMLElement; source: string }[] = [];
-  private dashboardRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private dashboardRefreshTimer: number | null = null;
 
   async onload() {
     // Load settings first
@@ -148,9 +148,9 @@ export default class CRM extends Plugin {
       // rebuilt). A forced second pass ~2 s later rebuilds the display
       // with the stabilized cache.
       if (this.displayRefreshSecondPassTimer) {
-        clearTimeout(this.displayRefreshSecondPassTimer);
+        window.clearTimeout(this.displayRefreshSecondPassTimer);
       }
-      this.displayRefreshSecondPassTimer = setTimeout(() => {
+      this.displayRefreshSecondPassTimer = window.setTimeout(() => {
         this.displayRefreshSecondPassTimer = null;
         this.forceDisplayRefresh();
       }, 2000);
@@ -251,7 +251,6 @@ export default class CRM extends Plugin {
     this.addCommand({
       id: 'crm-send-mail',
       name: t('commands.sendMail'),
-      hotkeys: [{ modifiers: ['Ctrl'], key: 'm' }],
       callback: async () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) {
@@ -295,7 +294,6 @@ export default class CRM extends Plugin {
     this.addCommand({
       id: 'crm-manage-mail-templates',
       name: t('commands.manageTemplates'),
-      hotkeys: [{ modifiers: ['Ctrl'], key: 't' }],
       callback: async () => {
         await this.classFileModals?.openClassFileSuggester('TemplateMail', async (file) => {
           if (file) {
@@ -486,7 +484,7 @@ export default class CRM extends Plugin {
       }
 
       // Show the original metadata container (in case it was hidden)
-      (metadataContainer as HTMLElement).style.display = '';
+      (metadataContainer as HTMLElement).removeClass('crm-metadata-hidden');
 
       // Get the classe instance
       const iFile = this.obsidianApp.toIFile(file);
@@ -516,7 +514,7 @@ export default class CRM extends Plugin {
       }
 
       // Hide the original metadata container
-      (metadataContainer as HTMLElement).style.display = 'none';
+      (metadataContainer as HTMLElement).addClass('crm-metadata-hidden');
 
       // Create wrapper for custom display
       const wrapper = document.createElement('div');
@@ -599,9 +597,9 @@ export default class CRM extends Plugin {
   private scheduleDashboardRefresh(): void {
     if (!this.vault) { return; }
     if (this.dashboardRefreshTimer) {
-      clearTimeout(this.dashboardRefreshTimer);
+      window.clearTimeout(this.dashboardRefreshTimer);
     }
-    this.dashboardRefreshTimer = setTimeout(() => {
+    this.dashboardRefreshTimer = window.setTimeout(() => {
       this.dashboardRefreshTimer = null;
       const live = this.dashboardBlocks.filter(b => b.el.isConnected);
       this.dashboardBlocks = live;
@@ -690,7 +688,7 @@ export default class CRM extends Plugin {
 
     // Let the markdown view render AND the CRM display insert itself
     // (replaceMetadataContainer is triggered by the leaf change)
-    await new Promise(resolve => setTimeout(resolve, 800));
+    await new Promise(resolve => window.setTimeout(resolve, 800));
 
     const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!activeView) {
@@ -783,25 +781,16 @@ export default class CRM extends Plugin {
    */
   private printWithIframe(html: string): void {
     const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:fixed;right:100%;bottom:100%;width:794px;height:1123px;border:0;visibility:hidden;';
+    iframe.addClass('crm-print-iframe');
     document.body.appendChild(iframe);
 
-    const doc = iframe.contentDocument;
-    if (!doc) {
-      iframe.remove();
-      new Notice(t('print.noIframe'));
-      return;
-    }
-    doc.open();
-    doc.write(html);
-    doc.close();
-
-    // Let the CSS apply and the images load before printing
-    setTimeout(() => {
+    // srcdoc loads the document without document.write
+    iframe.srcdoc = html;
+    iframe.onload = () => {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
-      setTimeout(() => iframe.remove(), 120000);
-    }, 700);
+      window.setTimeout(() => iframe.remove(), 120000);
+    };
   }
 
   async loadSettings() {
@@ -968,8 +957,5 @@ export default class CRM extends Plugin {
       this.mailBridge.stop();
       this.mailBridge = null;
     }
-
-    // Cleanup AI chat view
-    this.app.workspace.detachLeavesOfType(VIEW_TYPE_AI_CHAT);
   }
 }
