@@ -13,6 +13,12 @@ Turn your Obsidian vault into a powerful, offline-first CRM. Manage contacts, or
 
 Built on the [Markdown CRM](https://github.com/lasagne20/Markdown-CRM) library.
 
+## 🎬 Demo video
+
+[![Demo video](https://img.youtube.com/vi/BfrB-P_8dOk/0.jpg)](https://youtu.be/BfrB-P_8dOk)
+
+A full walkthrough of the plugin: class configuration, records, timelines, data tables and smart filing. Also available in the docs: [Getting Started](docs/Getting-Started.md).
+
 ## ✨ Key Features
 
 ### 🏗️ Dynamic Class System
