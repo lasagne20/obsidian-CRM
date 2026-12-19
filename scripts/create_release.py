@@ -52,7 +52,7 @@ def get_release_by_tag(token, tag):
 
 
 def create_or_get_release(token, version, body):
-    tag = f'v{version}'
+    tag = f'{version}'
     existing = get_release_by_tag(token, tag)
     if existing:
         print(f"Release existante trouvee pour {tag} : {existing['html_url']}")
@@ -106,13 +106,13 @@ def upload_assets(token, release_id):
 
 def extract_changelog_section(version):
     if not os.path.isfile('CHANGELOG.md'):
-        return f'v{version}'
+        return f'{version}'
     with open('CHANGELOG.md', encoding='utf-8') as f:
         content = f.read()
     m = re.search(rf'(## \[{re.escape(version)}\].*?)(?=\n## \[)', content, re.DOTALL)
     if not m:
         print(f"AVERTISSEMENT : section ## [{version}] absente du CHANGELOG.md")
-        return f'v{version}'
+        return f'{version}'
     return m.group(1).strip()
 
 
