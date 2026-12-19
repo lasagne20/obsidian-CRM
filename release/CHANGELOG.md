@@ -5,6 +5,13 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-19
+
+### ⚙️ Generic named defaults (per class)
+- Any class can now have a default record: a property configured with `default: "default<ClassName>"` (e.g. `defaultCommercial`, `defaultOfficer`) resolves to the default file of that class. The list of default names is no longer hardcoded.
+- Settings page: one card per named default actually used by the class configs, each listing the records of that class. Vaults whose configs use no named default show no card.
+- Existing `defaultCommercial` / `defaultAnimateur` settings are migrated automatically and keep working.
+
 ## [1.1.1] - 2026-12-18
 
 ### 🌍 Bilingual interface (English / French)

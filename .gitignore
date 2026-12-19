@@ -29,3 +29,6 @@ data/
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
 Classes/old/
+
+# Demo videos: too large for git - host them on YouTube and link instead
+*.mp4
