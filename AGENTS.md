@@ -55,3 +55,4 @@ Entry point `main.ts` (class `CRM extends Plugin`), settings in `settings.ts`, O
 
 Version bump + changelog + tag + GitHub release: follow the `release` skill (`.vibe/skills/release`), assets from `release/`. BRAT users update from the GitHub releases.
 Release tags have NO "v" prefix (`1.1.3`, not `v1.1.3`) — the Obsidian community store matches the release tag against the manifest version and rejects a "v" prefix.
+**MANDATORY: ask the user for explicit validation BEFORE pushing the tag (steps 4-5) and BEFORE creating the GitHub release (step 6).** Never push or release on your own initiative — prepare everything (version bump, changelog, build, release/ assets), then present and wait for the go-ahead.
