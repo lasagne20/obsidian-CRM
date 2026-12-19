@@ -1928,7 +1928,6 @@ button.mod-cta:active {
 }
 .flatpickr-current-month .numInputWrapper {
   width: 6ch;
-  width: 7ch\fffd;
   display: inline-block;
 }
 .flatpickr-current-month .numInputWrapper span.arrowUp:after {

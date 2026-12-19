@@ -1,4 +1,4 @@
-# Obsidian CRM Plugin
+# Markdown CRM
 
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/lasagne20/obsidian-CRM?style=for-the-badge)](https://github.com/lasagne20/obsidian-CRM/releases/latest)
 [![GitHub all releases](https://img.shields.io/github/downloads/lasagne20/obsidian-CRM/total?style=for-the-badge&color=success)](https://github.com/lasagne20/obsidian-CRM/releases)
