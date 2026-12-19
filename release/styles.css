@@ -3995,9 +3995,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
    assignment, no dynamically created <style> elements)
    -------------------------------------------------------------------------- */
 
-/* Original metadata container hidden by the custom CRM display */
-.crm-metadata-hidden {
-  display: none;
+/* Native properties pane hidden by the custom CRM display.
+   The toggle class lives on the view container: Obsidian re-renders the
+   .metadata-container widget itself (edits, layout changes), dropping any
+   class set on it. !important beats Obsidian's compound selectors for
+   the pane. */
+.crm-properties-hidden .metadata-container {
+  display: none !important;
 }
 
 /* Off-screen iframe used by the print fallback (srcdoc + print) */

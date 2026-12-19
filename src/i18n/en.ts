@@ -35,7 +35,6 @@ export const EN: Record<string, string> = {
 
   // Printing
   'print.noActiveView': 'Cannot print: no active markdown view',
-  'print.noIframe': 'Cannot print: iframe unavailable',
 
   // Settings tab
   'settings.title': 'Markdown CRM settings',
@@ -66,8 +65,6 @@ export const EN: Record<string, string> = {
   'settings.reloadClasses.button': 'Reload classes',
   'settings.reloadClasses.tooltip': 'Reload the class configurations from the folder (also refreshes the class commands)',
   'settings.reloadClasses.done': 'Reloaded!',
-  'settings.dataFile.name': 'Data file',
-  'settings.dataFile.desc': 'Path to the data file (e.g. geo.json).',
   'settings.formattingSection': 'Formatting settings',
   'settings.phoneFormat.name': 'Phone format',
   'settings.phoneFormat.desc': 'Display format for phone numbers.',
@@ -240,5 +237,4 @@ export const EN: Record<string, string> = {
 
   // Folder notes
   'folderNotes.createOrOpen': 'Create/Open the folder note',
-  'folderNotes.createNote': 'Create a note for this folder',
 };

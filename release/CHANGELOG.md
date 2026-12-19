@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed the default hotkeys (Ctrl+M, Ctrl+T): set them in Settings → Hotkeys (default hotkeys conflict with existing ones).
 - Popout-window compatibility: `window.setTimeout` / `window.clearTimeout` / `window.setInterval` / `window.clearInterval` everywhere.
 
+### 🧹 Cleanup
+- Removed the dead "Data file" setting (data sources are configured in the class YAMLs).
+- Removed a no-op "Create a note for this folder" command.
+- Removed obsolete files (old zips, styles backup).
+
 ## [1.1.3] - 2026-12-19
 
 ### 🏷️ Plugin ID: `markdown-crm`

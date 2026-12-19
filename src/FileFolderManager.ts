@@ -634,22 +634,5 @@ export class FileFolderManager {
             })
         );
     }
-
-    /**
-     * Register commands for folder notes (to be called by plugin)
-     */
-    registerCommands(plugin: any) {
-        // Add command to create folder note for existing folder
-        plugin.addCommand({
-            id: 'create-folder-note',
-            name: t('folderNotes.createNote'),
-            callback: async () => {
-                const activeFile = this.app.workspace.getActiveFile();
-                if (!activeFile) return;
-                
-                const folder = activeFile.parent;
-            }
-        });
-    }
 }
 

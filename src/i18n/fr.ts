@@ -35,7 +35,6 @@ export const FR: Record<string, string> = {
 
   // Impression
   'print.noActiveView': "Impossible d'imprimer : aucune vue markdown active",
-  'print.noIframe': "Impossible d'imprimer : iframe indisponible",
 
   // Page des réglages
   'settings.title': 'Configuration du plugin CRM',
@@ -66,8 +65,6 @@ export const FR: Record<string, string> = {
   'settings.reloadClasses.button': 'Recharger les classes',
   'settings.reloadClasses.tooltip': 'Recharger les configurations des classes depuis le dossier (rafraîchit aussi les commandes de classe)',
   'settings.reloadClasses.done': 'Rechargé !',
-  'settings.dataFile.name': 'Fichier de données',
-  'settings.dataFile.desc': 'Chemin vers le fichier de données (ex : geo.json).',
   'settings.formattingSection': 'Paramètres de formatage',
   'settings.phoneFormat.name': 'Format de téléphone',
   'settings.phoneFormat.desc': "Format d'affichage des numéros de téléphone.",
@@ -240,5 +237,4 @@ export const FR: Record<string, string> = {
 
   // Notes de dossier
   'folderNotes.createOrOpen': 'Créer/Ouvrir la note du dossier',
-  'folderNotes.createNote': 'Créer une note pour ce dossier',
 };

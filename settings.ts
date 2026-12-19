@@ -203,17 +203,6 @@ export class CRMSettingTab extends PluginSettingTab {
           });
       });
 
-    // Data file
-    new Setting(containerEl)
-      .setName(t("settings.dataFile.name"))
-      .setDesc(t("settings.dataFile.desc"))
-      .addText((text) => {
-        text.setValue(this.plugin.settings.dataFile).onChange(async (value) => {
-          this.plugin.settings.dataFile = value;
-          await this.plugin.saveSettings();
-        });
-      });
-
     // Formatting settings section
     new Setting(containerEl).setName(t("settings.formattingSection")).setHeading();
 

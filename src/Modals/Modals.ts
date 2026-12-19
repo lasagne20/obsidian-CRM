@@ -201,7 +201,6 @@ export class ClassFileModals {
                                 
                                 if (instance) {
                                     createdFile = instance.getFile();
-                                    const filePath = createdFile.getPath ? createdFile.getPath() : createdFile.path;
                                     this.obsidianApp.sendNotice(t('modals.created', {
                                         className,
                                         name: dataItem.title || dataItem.nom || name

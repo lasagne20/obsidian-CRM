@@ -19,7 +19,6 @@ import { t, setLanguage, LanguageSetting } from 'src/i18n';
 
 interface Settings extends ISettings {
   templateFolder: string;
-  dataFile: string;
   personalName: string;
   // Named defaults per class: className -> file name. Consumed by
   // properties configured with default: "default<ClassName>" (e.g.
@@ -51,7 +50,6 @@ interface Settings extends ISettings {
 // installs keep their configured values from data.json.
 const DEFAULT_SETTINGS: Settings = {
   templateFolder: "Templates",
-  dataFile: "",
   personalName: "",
   defaultByClass: {},
   tooltipType: "aria-label",
@@ -345,7 +343,6 @@ export default class CRM extends Plugin {
     // Register folder notes functionality
     if (this.settings.enableFolderNotes) {
       this.folderManager.registerEvents(this);
-      this.folderManager.registerCommands(this);
     }
 
     // Watch for file changes to update folder styles
@@ -459,6 +456,9 @@ export default class CRM extends Plugin {
     if (existingDisplayCheck
         && existingDisplayCheck.dataset.crmFile === file.path
         && this.renderedDisplayVersions.get(file.path) === this.vaultMetadataVersion) {
+      // Obsidian re-renders its properties widget on edits/layout changes,
+      // recreating .metadata-container without our class: re-apply hiding
+      activeView.contentEl.addClass('crm-properties-hidden');
       return;
     }
 
@@ -485,6 +485,7 @@ export default class CRM extends Plugin {
 
       // Show the original metadata container (in case it was hidden)
       (metadataContainer as HTMLElement).removeClass('crm-metadata-hidden');
+      view.removeClass('crm-properties-hidden');
 
       // Get the classe instance
       const iFile = this.obsidianApp.toIFile(file);
@@ -513,8 +514,10 @@ export default class CRM extends Plugin {
         return;
       }
 
-      // Hide the original metadata container
-      (metadataContainer as HTMLElement).addClass('crm-metadata-hidden');
+      // Hide the original metadata container (class on the view container:
+      // Obsidian recreates the metadata widget and would drop a class set
+      // on the container itself)
+      view.addClass('crm-properties-hidden');
 
       // Create wrapper for custom display
       const wrapper = document.createElement('div');

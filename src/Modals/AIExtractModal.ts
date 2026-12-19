@@ -117,7 +117,7 @@ export class AIExtractModal extends Modal {
         confidenceEl.style.backgroundColor = this.getConfidenceColor(entity.confidence);
 
         // Checkbox to enable/disable this entity
-        const checkboxSetting = new Setting(entityContainer)
+        new Setting(entityContainer)
             .setName(t('aiExtract.createThisEntity'))
             .addToggle(toggle => toggle
                 .setValue(true)
