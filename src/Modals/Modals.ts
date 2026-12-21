@@ -151,6 +151,25 @@ export class ClassFileModals {
     }
 
     /**
+     * Resolve the class instance of the active note, or null when no note
+     * is open or it is not a CRM class. Passed as `context` to createFile:
+     * populate entries marked `context: current` in the class configs are
+     * pre-filled from it (contextual creation).
+     */
+    private async resolveActiveNoteContext(): Promise<any | null> {
+        try {
+            const activeFile = this.app.workspace.getActiveFile();
+            if (!activeFile) {
+                return null;
+            }
+            const instance = await this.vault.getFromFile(this.obsidianApp.toIFile(activeFile));
+            return instance || null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    /**
      * Show file suggester for selecting or creating a class file
      * Async: property values for chips/sorting are preloaded BEFORE the modal
      * opens, so the first render already shows them (no async race).
@@ -214,8 +233,16 @@ export class ClassFileModals {
                                 throw new Error("DynamicClassFactory not available");
                             }
                         } else {
-                            // Manual creation without data
-                            createdFile = await this.vault.createFile(ClassConstructor, name);
+                            // Manual creation without data. Contextual
+                            // creation: the active note at creation time
+                            // pre-fills the populate entries marked
+                            // `context: current` in the class config
+                            // (e.g. Ctrl+T inside a project note links
+                            // the new Tache to it)
+                            const activeNoteContext = await this.resolveActiveNoteContext();
+                            createdFile = await this.vault.createFile(ClassConstructor, name, {
+                                context: activeNoteContext || undefined
+                            });
                             
                             if (createdFile) {
                                 // Call callback with created file
