@@ -105,6 +105,14 @@ export default class CRM extends Plugin {
   // Blocs crm-display vivants (rendus dans les vues markdown ouvertes)
   private dashboardBlocks: { el: HTMLElement; source: string }[] = [];
   private dashboardRefreshTimer: number | null = null;
+  // Enregistrements one-shot : Obsidian n'a pas d'API de désenregistrement
+  // (addCommand / registerEvent / registerView), les re-créer à chaque
+  // rechargement dupliquait les commandes dans la palette et empilait
+  // les handlers d'événements
+  private uiRegistered = false;
+  private aiChatRegistered = false;
+  private folderNotesRegistered = false;
+  private vaultEventsRegistered = false;
 
   async onload() {
     // Load settings first
@@ -154,11 +162,6 @@ export default class CRM extends Plugin {
       }, 2000);
     });
     
-    // Initialize Vault.classes if not already initialized (library bug fix)
-    if (!(Vault as any).classes) {
-      (Vault as any).classes = {};
-    }
-    
     // Resolve the class config folder (normalize "./", fallback to "config")
     const configPath = this.resolveConfigPath();
 
@@ -169,6 +172,12 @@ export default class CRM extends Plugin {
       defaultByClass: this.settings.defaultByClass,
       configPath: configPath
     });
+
+    // Attendre le registre de classes : il se repeuple de façon
+    // asynchrone. Sans cet await, les vues rafraîchies juste après
+    // lisaient un Vault.classes vide ou périmé (le bouton
+    // "Recharger les classes" n'avait donc aucun effet visible).
+    await this.vault.initialize();
 
     // Load class names from YAML config files
     const knownClasses = await this.loadClassNamesFromConfig();
@@ -187,32 +196,121 @@ export default class CRM extends Plugin {
       this.agentService = new AgentService(this.vault, knownClasses);
       this.agentService.setWriteMode(this.settings.aiWriteMode);
 
-      // AI chat view (right sidebar)
-      this.registerView(VIEW_TYPE_AI_CHAT, (leaf) => new AIChatView(leaf, () => ({
-        agent: this.agentService,
-        ollama: this.ollamaService
-      })));
-      this.addRibbonIcon('bot', t('commands.openAiChat'), () => this.activateAIChat());
-      this.addCommand({
-        id: 'open-ai-chat',
-        name: t('commands.openAiChat'),
-        callback: () => this.activateAIChat()
-      });
-      this.addCommand({
-        id: 'test-ollama-connection',
-        name: t('commands.testOllama'),
-        callback: async () => {
-          await this.ollamaService?.testConnection();
-        }
-      });
+      // Vue et commandes enregistrées une seule fois : la factory de la
+      // vue relit this.agentService à chaque ouverture, l'agent y est
+      // donc toujours le plus récent après un rechargement
+      if (!this.aiChatRegistered) {
+        this.aiChatRegistered = true;
+        // AI chat view (right sidebar)
+        this.registerView(VIEW_TYPE_AI_CHAT, (leaf) => new AIChatView(leaf, () => ({
+          agent: this.agentService,
+          ollama: this.ollamaService
+        })));
+        this.addRibbonIcon('bot', t('commands.openAiChat'), () => this.activateAIChat());
+        this.addCommand({
+          id: 'open-ai-chat',
+          name: t('commands.openAiChat'),
+          callback: () => this.activateAIChat()
+        });
+        this.addCommand({
+          id: 'test-ollama-connection',
+          name: t('commands.testOllama'),
+          callback: async () => {
+            await this.ollamaService?.testConnection();
+          }
+        });
+      }
     }
 
-    for (const className of knownClasses) {
+    if (!this.uiRegistered) {
+      this.uiRegistered = true;
+
+      for (const className of knownClasses) {
+        this.addCommand({
+          id: `open-${className.toLowerCase()}`,
+          name: t('commands.openOrCreate', { className }),
+          callback: async () => {
+            await this.classFileModals?.openClassFileSuggester(className, async (file) => {
+              if (file) {
+                const filePath = file.getPath ? file.getPath() : file.path;
+                const tFile = this.app.vault.getAbstractFileByPath(filePath);
+                if (tFile instanceof TFile) {
+                  await this.app.workspace.getLeaf().openFile(tFile);
+                }
+              }
+            });
+          }
+        });
+      }
+
+      // Email capture: paste an email thread and store it in the `suivie`
+      // property of the matching note in the vault
       this.addCommand({
-        id: `open-${className.toLowerCase()}`,
-        name: t('commands.openOrCreate', { className }),
+        id: 'capture-emails',
+        name: t('commands.captureEmails'),
+        callback: () => {
+          new EmailCaptureModal(this.app, this.vault, this.settings, this.obsidianApp).open();
+        }
+      });
+
+      // HTTP bridge for the Thunderbird extension "Obsidian CRM Bridge":
+      // the extension probes 127.0.0.1:4590 and opens the compose window
+      this.mailBridge = new ThunderbirdBridge();
+      this.mailBridge.start();
+
+      // Send an email to the current note's contact: pick a template, edit
+      // the body, reply in the existing thread when possible, and log a
+      // follow-up entry automatically. From an Action or an Institution, a
+      // fuzzy modal lists the related people (current note included) with
+      // multi-select.
+      this.addCommand({
+        id: 'crm-send-mail',
+        name: t('commands.sendMail'),
         callback: async () => {
-          await this.classFileModals?.openClassFileSuggester(className, async (file) => {
+          const activeFile = this.app.workspace.getActiveFile();
+          if (!activeFile) {
+            new Notice(t('mail.noActiveFile'));
+            return;
+          }
+          const fiche = await (this.vault as any).getFromLink(activeFile.path);
+          if (!fiche) {
+            new Notice(t('mail.notCrmFile'));
+            return;
+          }
+          const recipients = await collectMailRecipients(this.app, this.vault, fiche);
+          const withEmail = recipients.filter((r) => r.email);
+          if (!withEmail.length) {
+            new Notice(t('mail.noRecipients'));
+            return;
+          }
+          // Single recipient: direct send modal. Several: the plugin's
+          // standard MultiSelectFromListModal (Space to check, Enter to
+          // confirm)
+          const openMailModal = (chosen: MailRecipient[]) => {
+            if (!chosen.length) { return; }
+            new SendMailModal(this.app, this.vault, chosen, this.mailBridge!).open();
+          };
+          if (withEmail.length === 1) {
+            openMailModal(withEmail);
+          } else {
+            new MultiSelectFromListModal<MailRecipient>(
+              this.app,
+              withEmail,
+              openMailModal,
+              (r) => `${r.name} <${r.email}>`,
+              t('mail.chooseRecipients')
+            ).open();
+          }
+        }
+      });
+
+      // Email template management (TemplateMail class): search and create
+      // with the same unified bar as the other classes
+      this.addCommand({
+        id: 'crm-manage-mail-templates',
+        name: t('commands.manageTemplates'),
+        callback: async () => {
+          await this.classFileModals?.openClassFileSuggester('TemplateMail', async (file) => {
             if (file) {
               const filePath = file.getPath ? file.getPath() : file.path;
               const tFile = this.app.vault.getAbstractFileByPath(filePath);
@@ -223,107 +321,33 @@ export default class CRM extends Plugin {
           });
         }
       });
+
+      // Register right-click menu
+      this.registerEvent(
+        this.app.workspace.on("file-menu", (menu, file) => {
+          this.addContextMenuOption(menu, file);
+        })
+      );
     }
-    
 
-    // Email capture: paste an email thread and store it in the `suivie`
-    // property of the matching note in the vault
-    this.addCommand({
-      id: 'capture-emails',
-      name: t('commands.captureEmails'),
-      callback: () => {
-        new EmailCaptureModal(this.app, this.vault, this.settings, this.obsidianApp).open();
-      }
-    });
-
-    // HTTP bridge for the Thunderbird extension "Obsidian CRM Bridge":
-    // the extension probes 127.0.0.1:4590 and opens the compose window
-    this.mailBridge = new ThunderbirdBridge();
-    this.mailBridge.start();
-
-    // Send an email to the current note's contact: pick a template, edit
-    // the body, reply in the existing thread when possible, and log a
-    // follow-up entry automatically. From an Action or an Institution, a
-    // fuzzy modal lists the related people (current note included) with
-    // multi-select.
-    this.addCommand({
-      id: 'crm-send-mail',
-      name: t('commands.sendMail'),
-      callback: async () => {
-        const activeFile = this.app.workspace.getActiveFile();
-        if (!activeFile) {
-          new Notice(t('mail.noActiveFile'));
-          return;
-        }
-        const fiche = await (this.vault as any).getFromLink(activeFile.path);
-        if (!fiche) {
-          new Notice(t('mail.notCrmFile'));
-          return;
-        }
-        const recipients = await collectMailRecipients(this.app, this.vault, fiche);
-        const withEmail = recipients.filter((r) => r.email);
-        if (!withEmail.length) {
-          new Notice(t('mail.noRecipients'));
-          return;
-        }
-        // Single recipient: direct send modal. Several: the plugin's
-        // standard MultiSelectFromListModal (Space to check, Enter to
-        // confirm)
-        const openMailModal = (chosen: MailRecipient[]) => {
-          if (!chosen.length) { return; }
-          new SendMailModal(this.app, this.vault, chosen, this.mailBridge!).open();
-        };
-        if (withEmail.length === 1) {
-          openMailModal(withEmail);
-        } else {
-          new MultiSelectFromListModal<MailRecipient>(
-            this.app,
-            withEmail,
-            openMailModal,
-            (r) => `${r.name} <${r.email}>`,
-            t('mail.chooseRecipients')
-          ).open();
-        }
-      }
-    });
-
-    // Email template management (TemplateMail class): search and create
-    // with the same unified bar as the other classes
-    this.addCommand({
-      id: 'crm-manage-mail-templates',
-      name: t('commands.manageTemplates'),
-      callback: async () => {
-        await this.classFileModals?.openClassFileSuggester('TemplateMail', async (file) => {
-          if (file) {
-            const filePath = file.getPath ? file.getPath() : file.path;
-            const tFile = this.app.vault.getAbstractFileByPath(filePath);
-            if (tFile instanceof TFile) {
-              await this.app.workspace.getLeaf().openFile(tFile);
-            }
-          }
-        });
-      }
-    });
-
-    // Register right-click menu
-    this.registerEvent(
-      this.app.workspace.on("file-menu", (menu, file) => {
-        this.addContextMenuOption(menu, file);
-      })
-    );
-
-    // Initialize folder manager with vault
-    this.folderManager = new FileFolderManager(
-      this.app, 
-      {
-        enabled: this.settings.enableFolderNotes,
-        position: this.settings.folderNotePosition,
-        hideInFileExplorer: this.settings.hideInFileExplorer,
-        underlineFolderWithNote: this.settings.underlineFolderWithNote,
-        breadcrumbClickOpensNote: this.settings.breadcrumbClickOpensNote
-      },
-      this.vault
-    );
+    // Initialize folder manager with vault (created once, then kept
+    // synchronisé avec le vault courant : le re-créer empilerait des
+    // MutationObservers sur l'explorateur de fichiers)
+    if (!this.folderManager) {
+      this.folderManager = new FileFolderManager(
+        this.app, 
+        {
+          enabled: this.settings.enableFolderNotes,
+          position: this.settings.folderNotePosition,
+          hideInFileExplorer: this.settings.hideInFileExplorer,
+          underlineFolderWithNote: this.settings.underlineFolderWithNote,
+          breadcrumbClickOpensNote: this.settings.breadcrumbClickOpensNote
+        },
+        this.vault
+      );
+    } else {
+      this.folderManager.setVault(this.vault);
+    }
     this.folderManager.initialize();
 
     // Initialize class file modals helper
@@ -341,64 +365,67 @@ export default class CRM extends Plugin {
     );
 
     // Register folder notes functionality
-    if (this.settings.enableFolderNotes) {
+    if (this.settings.enableFolderNotes && !this.folderNotesRegistered) {
+      this.folderNotesRegistered = true;
       this.folderManager.registerEvents(this);
     }
 
     // Watch for file changes to update folder styles
-    this.registerEvent(
-      this.app.vault.on('create', (file) => {
-        this.vaultMetadataVersion++;
-        this.folderManager?.onFileCreated(file);
-      })
-    );
-    this.registerEvent(
-      this.app.vault.on('delete', (file) => {
-        this.vaultMetadataVersion++;
-        this.renderedDisplayVersions.delete(file.path);
-        this.folderManager?.onFileDeleted(file);
-      })
-    );
-    this.registerEvent(
-      this.app.vault.on('rename', (file, oldPath) => {
-        this.vaultMetadataVersion++;
-        this.renderedDisplayVersions.delete(oldPath);
-        this.folderManager?.onFileRenamed(file, oldPath);
+    if (!this.vaultEventsRegistered) {
+      this.vaultEventsRegistered = true;
+      this.registerEvent(
+        this.app.vault.on('create', (file) => {
+          this.vaultMetadataVersion++;
+          this.folderManager?.onFileCreated(file);
+        })
+      );
+      this.registerEvent(
+        this.app.vault.on('delete', (file) => {
+          this.vaultMetadataVersion++;
+          this.renderedDisplayVersions.delete(file.path);
+          this.folderManager?.onFileDeleted(file);
+        })
+      );
+      this.registerEvent(
+        this.app.vault.on('rename', (file, oldPath) => {
+          this.vaultMetadataVersion++;
+          this.renderedDisplayVersions.delete(oldPath);
+          this.folderManager?.onFileRenamed(file, oldPath);
 
-        // Tell the library about any file move made OUTSIDE of it
-        // (drag-and-drop in the explorer, folder-note folder rename by
-        // FileFolderManager 500 ms after the note rename, sync...).
-        // Without this, the cached class instance references a dead path:
-        // every subsequent edit fails ("File not found" swallowed by the
-        // widget) and the display appears frozen until Obsidian restarts.
-        if (file instanceof TFile) {
-          const handleExternalRename = (this.vault as any).handleExternalRename;
-          if (typeof handleExternalRename === 'function') {
-            handleExternalRename.call(this.vault, oldPath, this.obsidianApp.toIFile(file));
+          // Tell the library about any file move made OUTSIDE of it
+          // (drag-and-drop in the explorer, folder-note folder rename by
+          // FileFolderManager 500 ms after the note rename, sync...).
+          // Without this, the cached class instance references a dead path:
+          // every subsequent edit fails ("File not found" swallowed by the
+          // widget) and the display appears frozen until Obsidian restarts.
+          if (file instanceof TFile) {
+            const handleExternalRename = (this.vault as any).handleExternalRename;
+            if (typeof handleExternalRename === 'function') {
+              handleExternalRename.call(this.vault, oldPath, this.obsidianApp.toIFile(file));
+            }
           }
-        }
-      })
-    );
+        })
+      );
 
-    // Replace metadata container with custom display
-    this.registerEvent(
-      this.app.workspace.on("active-leaf-change", async () => {
-        await this.replaceMetadataContainer();
-      })
-    );
+      // Replace metadata container with custom display
+      this.registerEvent(
+        this.app.workspace.on("active-leaf-change", async () => {
+          await this.replaceMetadataContainer();
+        })
+      );
 
-    // Refresh the crm-display blocks when the vault content changes
-    // (note edit, rename...), debounced to avoid re-rendering on every
-    // keystroke. Each change also increments the vault version: note
-    // displays (tables...) will be rebuilt on the next activation only
-    // if something changed.
-    this.registerEvent(
-      this.app.metadataCache.on("changed", () => {
-        this.vaultMetadataVersion++;
-        this.scheduleDashboardRefresh();
-      })
-    );
-
+      // Refresh the crm-display blocks when the vault content changes
+      // (note edit, rename...), debounced to avoid re-rendering on every
+      // keystroke. Each change also increments the vault version: note
+      // displays (tables...) will be rebuilt on the next activation only
+      // if something changed.
+      this.registerEvent(
+        this.app.metadataCache.on("changed", () => {
+          this.vaultMetadataVersion++;
+          this.scheduleDashboardRefresh();
+        })
+      );
+    }
 
     // Initial replacement
     await this.replaceMetadataContainer();
