@@ -64,6 +64,9 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     private dataItemsByName: Map<string, any> = new Map();
     // Search customization (chips, sort, title cleanup)
     private searchConfig?: SearchModalConfig;
+    // Contextual creation (populate context: current): value pre-filled
+    // in the search field when the modal opens
+    private initialQuery?: string;
     // Property values per file for chips and sorting (built by preloadSearchValues)
     private searchValues: Map<TFile, Record<string, any>> = new Map();
     // Regex stripping the rename-template prefix from displayed titles
@@ -80,6 +83,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             dataItems?: any[];
             classIcons?: Record<string, string>;
             searchConfig?: SearchModalConfig;
+            initialQuery?: string;
         } = {}
     ) {
         super(app);
@@ -91,6 +95,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         this.vault = vault;
         this.classIcons = args.classIcons || {};
         this.searchConfig = args.searchConfig;
+        this.initialQuery = args.initialQuery;
         this.titleStripRegex = this.buildTitleStripRegex(this.searchConfig?.titleTemplate);
 
         // Build index for fast dataItem lookup
@@ -156,7 +161,25 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         if (inputContainer) {
             inputContainer.prepend(hintEl);
         }
-        
+
+        // Contextual creation (populate context: current): pre-fill the
+        // search field with the current note's name and trigger the
+        // suggestion rendering, so the note sits at the top of the list.
+        // Enter confirms it, typing replaces it.
+        if (this.initialQuery && this.inputEl) {
+            this.inputEl.value = this.initialQuery;
+            try {
+                (this.inputEl as any).trigger?.('input');
+            } catch {
+                // Noop
+            }
+            try {
+                this.inputEl.dispatchEvent(new Event('input'));
+            } catch {
+                // Noop
+            }
+        }
+
         // Preload items asynchronously if we have an optional filter
         if (this.optionalFilter) {
             this.preloadItems();

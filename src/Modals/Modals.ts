@@ -276,6 +276,7 @@ export class ClassFileModals {
                 dataItems: dataItems, // Pass data items to modal
                 classIcons: classIcons, // Pass class icons to modal
                 searchConfig: searchConfig, // Chips, sort and title customization
+                initialQuery: options?.defaultValue, // Contextual creation: pre-filled value (populate context: current)
             }
         );
 
