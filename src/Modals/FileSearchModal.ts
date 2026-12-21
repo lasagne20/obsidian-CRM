@@ -518,10 +518,38 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             (this.classes.length > 0 && !this.allClassesCoveredByDataItems());
         
         if (shouldShowGenericCreate) {
-            const createOption = `Create: ${inputValue}`;
-            // Add at the beginning so it appears first in suggestions
-            items.unshift(createOption);
+            // Don't offer to create when the typed value exactly matches an
+            // existing file: the "Create: X" option is pinned above the
+            // suggestion list and Enter would create a duplicate instead of
+            // selecting the file. This also applies to the contextual
+            // pre-filled prompt (populate context: current), whose field
+            // already contains an existing file's name.
+            if (!this.hasExactFileMatch(items, inputValue)) {
+                const createOption = `Create: ${inputValue}`;
+                // Add at the beginning so it appears first in suggestions
+                items.unshift(createOption);
+            }
         }
+    }
+
+    /**
+     * Whether an existing file's name exactly matches the typed value,
+     * case- and accent-insensitive. Compares the real file name (basename),
+     * not the display title (which may have a rename-template prefix
+     * stripped): the contextual pre-fill (populate context: current)
+     * types the real name, so both sides always compare like for like.
+     */
+    private hasExactFileMatch(items: (TFile | string)[], inputValue: string): boolean {
+        const needle = this.normalizeText(inputValue).toLowerCase().trim();
+        if (!needle) {
+            return false;
+        }
+        return items.some(item => {
+            if (typeof item === 'string') {
+                return false;
+            }
+            return this.normalizeText(item.basename).toLowerCase() === needle;
+        });
     }
     
     /**
