@@ -122,6 +122,29 @@ jest.mock('obsidian', () => ({
         renderSuggestion(item: any, el: HTMLElement) { }
         onChooseItem(item: any, evt: any) { }
     },
+    // Mimics Obsidian's prepareFuzzySearch: returns a matcher that finds
+    // the query as a subsequence and scores it (contiguous chars score
+    // higher, exact/word-start matches get a bonus)
+    prepareFuzzySearch: (query: string) => {
+        const q = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        return (text: string): { score: number; matches: any[] } | null => {
+            const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            let qi = 0;
+            let score = 0;
+            let lastIdx = -1;
+            for (let i = 0; i < t.length && qi < q.length; i++) {
+                if (t[i] === q[qi]) {
+                    score += (lastIdx === i - 1) ? 2 : 1;
+                    qi++;
+                    lastIdx = i;
+                }
+            }
+            if (qi < q.length) return null;
+            if (t === q) score += 100;
+            else if (t.startsWith(q)) score += 50;
+            return { score, matches: [] };
+        };
+    },
     Notice: jest.fn(),
     setIcon: jest.fn()
 }));
@@ -470,6 +493,73 @@ describe('FileSearchModal - Advanced Search Tests', () => {
                 .filter(s => typeof s.item === 'string')
                 .map(s => s.item as string);
             expect(createResults).toContain('Create: 01 - Ain');
+        });
+    });
+
+    describe('Tri : pertinence pendant la frappe, date en départage', () => {
+        // searchConfig/searchValues sont normalement remplis par
+        // onOpen -> preloadSearchValues ; on les pose directement pour
+        // tester le tri sans toucher au vault.
+        const setupModal = (files: any[], dates: Record<string, string>) => {
+            mockApp.vault.getMarkdownFiles.mockReturnValue(files);
+            const modal = new FileSearchModal(mockApp, mockVault, mockOnChoose);
+            (modal as any).searchConfig = { sort: 'date', sortDirection: 'desc' };
+            (modal as any).searchValues = new Map(
+                files.map(f => [f, { date: dates[f.basename as string] }])
+            );
+            return modal;
+        };
+
+        it('pertinence en tête : le meilleur match passe devant même si sa date est plus ancienne', () => {
+            // "Expo 10 ans FNCCR" : "10" et "ans" contigus (score eleve),
+            // mais date plus ancienne. "Action 150 ansée" : "10" non
+            // contigu (score plus faible) mais date plus récente.
+            const files = [
+                createMockFile('Actions/Action 150 ansée.md', 'Action 150 ansée'),
+                createMockFile('Actions/Expo 10 ans FNCCR.md', 'Expo 10 ans FNCCR')
+            ];
+            const modal = setupModal(files, {
+                'Action 150 ansée': '2027-08-18',
+                'Expo 10 ans FNCCR': '2026-12-15'
+            });
+            const suggestions = modal.getSuggestions('10 ans');
+
+            const fileResults = suggestions.filter(s => s.item instanceof TFile);
+            expect(fileResults.length).toBe(2);
+            expect((fileResults[0].item as TFile).basename).toBe('Expo 10 ans FNCCR');
+            expect((fileResults[1].item as TFile).basename).toBe('Action 150 ansée');
+        });
+
+        it('requête vide : tri par date seul (plus récent en tête)', () => {
+            const files = [
+                createMockFile('Actions/Expo 10 ans FNCCR.md', 'Expo 10 ans FNCCR'),
+                createMockFile('Actions/Action 150 ansée.md', 'Action 150 ansée')
+            ];
+            const modal = setupModal(files, {
+                'Expo 10 ans FNCCR': '2026-12-15',
+                'Action 150 ansée': '2027-08-18'
+            });
+            const suggestions = modal.getSuggestions('');
+
+            const fileResults = suggestions.filter(s => s.item instanceof TFile);
+            expect(fileResults.length).toBe(2);
+            expect((fileResults[0].item as TFile).basename).toBe('Action 150 ansée');
+        });
+
+        it('scores égaux : départage par date desc', () => {
+            const files = [
+                createMockFile('Actions/Expo 10 ans ancien.md', 'Expo 10 ans ancien'),
+                createMockFile('Actions/Expo 10 ans recent.md', 'Expo 10 ans recent')
+            ];
+            const modal = setupModal(files, {
+                'Expo 10 ans ancien': '2026-01-01',
+                'Expo 10 ans recent': '2027-08-18'
+            });
+            const suggestions = modal.getSuggestions('10 ans');
+
+            const fileResults = suggestions.filter(s => s.item instanceof TFile);
+            expect(fileResults.length).toBe(2);
+            expect((fileResults[0].item as TFile).basename).toBe('Expo 10 ans recent');
         });
     });
 });

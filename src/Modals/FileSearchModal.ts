@@ -616,12 +616,15 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             suggestions = super.getSuggestions(normalized);
         }
 
-        // The configured sort ALWAYS applies (most recent on top): the fuzzy
-        // score still FILTERS while typing, but the display order stays the
-        // configured date order. "Create:" entries stay pinned on top.
+        // While typing, RELEVANCE wins: the fuzzy score is the primary
+        // order and the configured sort (e.g. date) breaks ties between
+        // equally scoring results. With an empty query the configured
+        // sort applies alone (most recent on top). "Create:" entries
+        // always stay pinned on top.
         if (this.searchConfig?.sort && this.searchValues) {
             const sortProperty = this.searchConfig.sort;
             const descending = this.searchConfig.sortDirection === 'desc';
+            const hasQuery = words.length > 0;
             const valueOf = (item: TFile | string): string | null => {
                 if (typeof item === 'string') return null;
                 return this.searchValues.get(item)?.[sortProperty] ?? null;
@@ -631,6 +634,10 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             const fileSuggestions = suggestions.filter(s => typeof s.item !== 'string');
 
             fileSuggestions.sort((a, b) => {
+                if (hasQuery) {
+                    const scoreDiff = (b.match?.score ?? 0) - (a.match?.score ?? 0);
+                    if (scoreDiff !== 0) return scoreDiff;
+                }
                 const va = valueOf(a.item);
                 const vb = valueOf(b.item);
                 // Missing values always last, in both directions
