@@ -1,7 +1,7 @@
 {
 	"id": "markdown-crm",
 	"name": "Markdown CRM",
-	"version": "1.1.6",
+	"version": "1.1.7",
 	"minAppVersion": "1.7.2",
 	"description": "A CRM on plain markdown notes: YAML-configured classes, JSON data tables, timelines, maps, and automatic folder-note filing.",
 	"author": "Léo Dupont",

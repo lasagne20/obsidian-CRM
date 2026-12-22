@@ -5,6 +5,24 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.7] - 2026-12-22
+
+### ✨ Added
+- **Widget Agenda** : calendrier multi-vues (mois / semaine / liste) des fiches ou des entrées d'une ObjectProperty (ex : animations des Actions). Navigation locale, premier jour de semaine selon la locale, `maxEventsPerDay` + « +N de plus », titres par propriété (formules incluses, ex : `nom`).
+- **Widget Kanban** : colonnes par état (options du SelectProperty) ou par créneaux de dates (`dateBuckets` : En retard / Aujourd'hui / Cette semaine...), cartes triées par date, badge coloré, `maxCards` + « +N de plus ». Les colonnes suivent le filtre de la source (`equalsAny`/`equals`) : un glisser-déposer ne peut jamais faire sortir une carte du pipeline.
+- **Drag & drop kanban** : mode état écrit la nouvelle valeur ; mode date écrit une date concrète (demain pour « Cette semaine », lundi suivant pour « Plus tard », effacement pour « Sans date »). Re-rendu local, fiches non modifiables ignorées sans erreur.
+- **Création contextuelle** : les entrées `populate` avec `context: current` pré-remplissent le modal avec la note courante (chaîne de fallback configurable), raccourci clavier pour ajouter une tâche/personne directement au projet/institution courant.
+
+### 🐛 Fixed
+- **Recherche** : pertinence en premier pendant la frappe (le tri par date ne sert plus qu'à départager les égalités) ; requête vide = tri par date seul.
+- **Recherche** : plus d'option « Create: X » quand la requête correspond exactement à un fichier existant.
+- **Recherche** : préfixe de création localisé (« Créer : » en français) via le dictionnaire i18n, sur toute la chaîne (modal, multi-sélection, création).
+- **Bouton Reload** : initialise complètement le vault (registres one-shot, configs relues) au lieu de doubler les écouteurs.
+- **Titre des événements agenda** : les propriétés calculées (`FormulaProperty`, ex : `nom` sans le préfixe « date - Action - ») sont résolues via `property.read()`, comme les colonnes de table.
+
+### 🔄 Changed
+- Résolution de valeur partagée (`resolvePropertyValue`) entre agenda, tables et widgets number : métadonnée puis formule, plus de duplication.
+
 ## [1.1.6] - 2026-12-19
 
 ### 🧹 Lint cleanup (store review)
