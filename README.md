@@ -39,8 +39,10 @@ A full walkthrough of the plugin: class configuration, records, timelines, data 
 - **Parent materialization** — creating a child whose parent has no record yet creates the parent from data
 
 ### 🎨 Rich Interface
-- **Configurable displays** — lines, columns, tabs (with per-tab visibility conditions), folds, tables, timelines, maps, charts
+- **Configurable displays** — lines, columns, tabs (with per-tab visibility conditions), folds, tables, timelines, maps, charts, agenda calendars, kanban boards
 - **Dynamic tables** — filter, sort and total related records; subclasses included
+- **Agenda** — multi-view calendar (month/week/list) of dated records or object-property entries, event colors from select options
+- **Kanban** — drag & drop pipeline boards: columns by state (following the source filter) or by date ranges, cards sorted by date
 - **Timeline journals** — merge contact history from the record and its related contacts, with write-back
 - **Processes** — automated actions on create/update (auto-typing, renaming, class switching)
 
@@ -51,7 +53,13 @@ A full walkthrough of the plugin: class configuration, records, timelines, data 
 
 ## 📦 Installation
 
-### Via BRAT (recommended)
+### From the Community store (recommended)
+
+1. Settings → **Community plugins** → Browse → search **Markdown CRM**
+2. Install and enable
+3. To update later: **Check for updates** in the Community plugins tab
+
+### Via BRAT (betas between releases)
 
 1. Install the [BRAT plugin](https://github.com/TfTHacker/obsidian42-brat)
 2. In BRAT: **Add Beta plugin** → `lasagne20/obsidian-CRM`
