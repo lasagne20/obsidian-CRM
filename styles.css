@@ -4362,3 +4362,13 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
     color: var(--text-muted);
     padding: 2px 4px;
 }
+
+/* Kanban : états du drag & drop */
+.crm-kanban-column-over {
+    border-color: var(--interactive-accent);
+    background: var(--background-modifier-hover);
+}
+
+.crm-kanban-card-dragging {
+    opacity: 0.5;
+}
