@@ -139,6 +139,7 @@ export const EN: Record<string, string> = {
   'modals.created': '{className} created: {name}',
   'modals.createError': 'Error while creating {className}: {message}',
   'modals.searchOrCreate': 'Search or create: {classes}...',
+  'modals.createPrefix': 'Create: ',
 
   // Send mail modal
   'sendMail.title': 'Send an email',

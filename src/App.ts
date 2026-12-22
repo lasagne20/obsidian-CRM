@@ -2,6 +2,7 @@ import { App, Notice, TFile, TFolder, setIcon } from 'obsidian';
 import { IApp, IFile, IFolder, ISettings } from 'markdown-crm';
 import { MediaSearchModal, MultiFileSearchModal, SelectFromListModal, MultiSelectFromListModal } from './Modals/index';
 import { sanitizeFrontmatter, sanitizeFrontmatterValue } from './Utils/frontmatterSanitizer';
+import { t } from './i18n';
 
 /**
  * ObsidianApp - Adapter implementing IApp interface from markdown-crm library
@@ -692,9 +693,9 @@ export class ObsidianApp implements IApp {
                                 this.sendNotice(`Error loading file: ${(error as Error).message}`);
                                 return undefined;
                             }
-                        } else if (typeof f === 'string' && f.startsWith('Create: ')) {
+                        } else if (typeof f === 'string' && f.startsWith(t('modals.createPrefix'))) {
                             // Handle Create option - replicate the creation logic from openClassFileSuggester
-                            const name = f.substring('Create: '.length);
+                            const name = f.substring(t('modals.createPrefix').length);
                             
                             try {
                                 // Get the class constructor

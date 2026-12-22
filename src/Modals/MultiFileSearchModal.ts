@@ -1,6 +1,7 @@
 import { App, TFile, FuzzyMatch, setIcon } from 'obsidian';
 import { FileSearchModal, SearchModalConfig } from './FileSearchModal';
 import { Classe } from 'markdown-crm';
+import { t } from '../i18n';
 
 /**
  * Modal to search and select multiple files in Obsidian
@@ -59,7 +60,7 @@ export class MultiFileSearchModal extends FileSearchModal {
             if (!this.selectedItems.includes(item)) {
                 this.selectedItems.push(item);
             }
-        } else if (typeof item === 'string' && item.startsWith('Create: ')) {
+        } else if (typeof item === 'string' && item.startsWith(t('modals.createPrefix'))) {
             this.choosed = item;
         }
     }
@@ -104,7 +105,7 @@ export class MultiFileSearchModal extends FileSearchModal {
                     } else {
                         this.selectedItems.push(file);
                     }
-                } else if (typeof activeItem === 'string' && activeItem.startsWith('Create: ')) {
+                } else if (typeof activeItem === 'string' && activeItem.startsWith(t('modals.createPrefix'))) {
                     // Handle Create option - store it for later processing
                     this.choosed = activeItem;
                 }
@@ -130,7 +131,7 @@ export class MultiFileSearchModal extends FileSearchModal {
             } else {
                 el.classList.remove("multi-file-search-modal-selected");
             }
-        } else if (typeof item.item === 'string' && item.item.startsWith('Create: ')) {
+        } else if (typeof item.item === 'string' && item.item.startsWith(t('modals.createPrefix'))) {
             // Style Create options differently
             el.classList.add("create-option-item");
             if (item.item === this.choosed) {
@@ -172,7 +173,7 @@ export class MultiFileSearchModal extends FileSearchModal {
                     if (!this.selectedItems.includes(this.choosed)) {
                         finalSelection.push(this.choosed);
                     }
-                } else if (typeof this.choosed === 'string' && this.choosed.startsWith('Create: ')) {
+                } else if (typeof this.choosed === 'string' && this.choosed.startsWith(t('modals.createPrefix'))) {
                     // Add Create option to selection
                     finalSelection.push(this.choosed);
                 }

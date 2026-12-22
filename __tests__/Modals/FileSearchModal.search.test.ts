@@ -1,5 +1,6 @@
 import { App, TFile } from 'obsidian';
 import { FileSearchModal } from '../../src/Modals/FileSearchModal';
+import { setLanguage } from '../../src/i18n';
 
 // Mock Obsidian
 jest.mock('obsidian', () => ({
@@ -493,6 +494,22 @@ describe('FileSearchModal - Advanced Search Tests', () => {
                 .filter(s => typeof s.item === 'string')
                 .map(s => s.item as string);
             expect(createResults).toContain('Create: 01 - Ain');
+        });
+
+        it('langue FR : le préfixe vient du dictionnaire ("Créer : ")', () => {
+            setLanguage('fr');
+            try {
+                const modal = createModalWithGeoData();
+                const suggestions = modal.getSuggestions('champagne');
+
+                const createResults = suggestions
+                    .filter(s => typeof s.item === 'string')
+                    .map(s => s.item as string);
+                expect(createResults).toContain('Créer : 01260 - Champagne-en-Valromey');
+                expect(createResults.some(s => s.startsWith('Create: '))).toBe(false);
+            } finally {
+                setLanguage('en');
+            }
         });
     });
 

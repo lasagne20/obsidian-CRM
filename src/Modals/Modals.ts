@@ -187,9 +187,9 @@ export class ClassFileModals {
                     return;
                 }
                 
-                if (typeof result === 'string' && result.startsWith('Create: ')) {
+                if (typeof result === 'string' && result.startsWith(t('modals.createPrefix'))) {
                     // Extract the name from "Create: XXX"
-                    const name = result.substring('Create: '.length);
+                    const name = result.substring(t('modals.createPrefix').length);
                     
                     // Check if this name comes from data items
                     const dataItem = dataItems.find(item => {

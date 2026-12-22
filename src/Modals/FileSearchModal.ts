@@ -1,5 +1,6 @@
 import { Classe, RangeDateProperty } from 'markdown-crm';
 import { App, TFile, FuzzySuggestModal, FuzzyMatch, prepareFuzzySearch, setIcon } from 'obsidian';
+import { t } from '../i18n';
 
 /** Property chip displayed on a search result row */
 export interface SearchChip {
@@ -57,6 +58,15 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
     // List WITHOUT optionalFilter (global fallback from 3 characters on)
     private cachedUnfilteredItems: (TFile | string)[] | null = null;
     private isLoadingItems: boolean = false;
+
+    /**
+     * Localized "Create: " prefix used both to build and to recognize
+     * the creation entries of the suggestion list.
+     */
+    private get createPrefix(): string {
+        return t('modals.createPrefix');
+    }
+
     // Cache for getItemText to avoid repeated normalization and metadata access
     private itemTextCache: WeakMap<TFile, string> = new WeakMap();
     private stringItemTextCache: Map<string, string> = new Map();
@@ -424,7 +434,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                 const itemName = dataItem.nom || dataItem.name || dataItem.title || 'Unknown';
                 // Only add if file doesn't already exist
                 if (!existingNames.has(itemName+".md")) {
-                    items.push(`Create: ${itemName}`);
+                    items.push(`${this.createPrefix}${itemName}`);
                 }
             }
         }
@@ -491,7 +501,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                 const itemName = dataItem.nom || dataItem.name || dataItem.title || 'Unknown';
                 // Only add if file doesn't already exist
                 if (!existingNames.has(itemName+".md")) {
-                    items.push(`Create: ${itemName}`);
+                    items.push(`${this.createPrefix}${itemName}`);
                 }
             }
         }
@@ -525,7 +535,7 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
             // pre-filled prompt (populate context: current), whose field
             // already contains an existing file's name.
             if (!this.hasExactFileMatch(items, inputValue)) {
-                const createOption = `Create: ${inputValue}`;
+                const createOption = `${this.createPrefix}${inputValue}`;
                 // Add at the beginning so it appears first in suggestions
                 items.unshift(createOption);
             }
@@ -664,15 +674,15 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
 
         if (typeof item.item === "string") {
             // For "Create: XXX" items
-            if (item.item.startsWith("Create: ") && this.dataItems && this.dataItems.length > 0) {
-                const itemName = item.item.substring("Create: ".length);
+            if (item.item.startsWith(this.createPrefix) && this.dataItems && this.dataItems.length > 0) {
+                const itemName = item.item.substring(this.createPrefix.length);
                 // Use index for O(1) lookup instead of O(n) find
                 const dataItem = this.dataItemsByName.get(itemName);
 
                 if (dataItem) {
                     className = dataItem._className || '';
                     const title = itemName;
-                    displayText = `Create: ${title}`;
+                    displayText = `${this.createPrefix}${title}`;
 
                     if (className) {
                         iconName = this.classIcons[className] || 'folder';
@@ -892,8 +902,8 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         
         if (typeof item === "string") {
             // For "Create: XXX" items, try to find the title from data
-            if (item.startsWith("Create: ") && this.dataItems && this.dataItems.length > 0) {
-                const itemName = item.substring("Create: ".length);
+            if (item.startsWith(this.createPrefix) && this.dataItems && this.dataItems.length > 0) {
+                const itemName = item.substring(this.createPrefix.length);
                 // Use index for O(1) lookup instead of O(n) find
                 const dataItem = this.dataItemsByName.get(itemName);
                 
@@ -923,9 +933,9 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
                     const searchText = searchExtras.length > 0 ? ` ${searchExtras.join(' ')}` : '';
                     // Show class name if multiple classes or if class is specified
                     if (this.classes.length > 1 && className) {
-                        text = `${className} • Create: ${title}${searchText}`;
+                        text = `${className} • ${this.createPrefix}${title}${searchText}`;
                     } else {
-                        text = `Create: ${title}${searchText}`;
+                        text = `${this.createPrefix}${title}${searchText}`;
                     }
                 } else {
                     text = item;
