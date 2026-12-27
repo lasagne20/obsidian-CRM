@@ -85,4 +85,50 @@ lines:
         expect(totals.tva).toBeCloseTo(106);  // 20% de (500 + 30)
         expect(totals.ttc).toBeCloseTo(836);
     });
+
+    it('charge les descriptions de lignes et la remise globale du template', async () => {
+        const yaml = `
+name: Atelier Energie - Grand public
+discount:
+  label: "Co-financement par TE38 de 60%"
+  percent: "60"
+  type: "PERCENTS"
+  taxType: "HT"
+lines:
+  - name: "Location de la maquette"
+    description: "Maquette du réseau électrique, installation comprise"
+    unitPrice: "500"
+    quantity: "1"
+    taxPercent: "20"
+`;
+        const app = buildApp(
+            [{ path: 'folder/Atelier.yaml', basename: 'Atelier', extension: 'yaml' }],
+            { 'folder/Atelier.yaml': yaml }
+        );
+
+        const templates = await loadQuoteTemplates(app as any, 'folder');
+
+        expect(templates[0].discount).toEqual({
+            label: 'Co-financement par TE38 de 60%',
+            percent: '60',
+            type: 'PERCENTS',
+            taxType: 'HT'
+        });
+        expect(templates[0].lines[0].description).toBe('Maquette du réseau électrique, installation comprise');
+    });
+
+    it('computeTotal : remise globale appliquée au HT et à la TVA', () => {
+        const lines = [
+            { name: 'A', unitPrice: '500', quantity: '1', taxPercent: '20' },
+            { name: 'B', unitPrice: '350', quantity: '2', taxPercent: '20' }
+        ];
+
+        const totals = computeTotal(lines, 60);
+
+        expect(totals.ht).toBeCloseTo(1200);
+        expect(totals.discount).toBeCloseTo(720);
+        expect(totals.htAfterDiscount).toBeCloseTo(480);
+        expect(totals.tva).toBeCloseTo(96);   // 20% de 480
+        expect(totals.ttc).toBeCloseTo(576);
+    });
 });

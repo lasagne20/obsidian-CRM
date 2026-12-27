@@ -54,6 +54,8 @@ export class QuoteModal extends Modal {
     private pendingLines: QuoteTemplateLine[] = [];
     /** Client déjà validé (ou contourné) : pas de second écran à l'aperçu */
     private clientValidated = false;
+    /** Remise globale (label, percent + champs libres du template) */
+    private discount: Record<string, string> = {};
 
     constructor(app: App, private context: QuoteModalContext) {
         super(app);
@@ -165,6 +167,7 @@ export class QuoteModal extends Modal {
                 const template = this.context.templates.find(tpl =>
                     (tpl.source || tpl.name) === select.value);
                 this.lines = template ? template.lines.map(line => ({ ...line })) : [];
+                this.discount = template?.discount ? { ...template.discount } : {};
                 this.renderLinesTable(contentEl);
             });
         }
@@ -250,6 +253,19 @@ export class QuoteModal extends Modal {
                 this.lines.splice(index, 1);
                 this.renderLinesTable(contentEl);
             });
+
+            // Sous-description de la ligne (affichée sous la ligne dans
+            // le devis) : rangée pleine largeur sous la ligne
+            const descRow = table.createDiv({ cls: 'crm-quote-row crm-quote-row-sub' });
+            const desc = descRow.createEl('textarea', {
+                cls: 'crm-quote-cell-description'
+            });
+            desc.value = line.description ?? '';
+            desc.placeholder = t('quoteModal.lineDescriptionDetail');
+            desc.rows = 1;
+            desc.addEventListener('change', () => {
+                this.lines[index].description = desc.value || undefined;
+            });
         }
 
         if (this.lines.length === 0) {
@@ -298,13 +314,48 @@ export class QuoteModal extends Modal {
         if (!totalsEl) { return; }
         totalsEl.empty();
 
-        const totals = computeTotal(this.lines.filter(l => l.name));
+        const totals = computeTotal(
+            this.lines.filter(l => l.name),
+            parseFloat(this.discount.percent) || 0
+        );
         const addRow = (label: string, value: string, cls?: string) => {
             const row = totalsEl.createDiv({ cls: 'crm-quote-totals-row' });
             row.createEl('span', { text: label });
             row.createEl('span', { text: value, cls: cls ? `crm-quote-totals-${cls}` : undefined });
         };
         addRow(t('quoteModal.totalsHt'), `${totals.ht.toFixed(2)} €`);
+
+        // Remise globale : libellé + % éditables (pré-remplis du template)
+        const discountRow = totalsEl.createDiv({ cls: 'crm-quote-totals-row crm-quote-totals-discount' });
+        const labelInput = discountRow.createEl('input', {
+            type: 'text',
+            cls: 'crm-quote-discount-label'
+        });
+        labelInput.value = this.discount.label ?? '';
+        labelInput.placeholder = t('quoteModal.discountLabel');
+        labelInput.addEventListener('change', () => {
+            if (labelInput.value) { this.discount.label = labelInput.value; }
+            else { delete this.discount.label; }
+        });
+        const percentInput = discountRow.createEl('input', {
+            type: 'number',
+            cls: 'crm-quote-discount-percent'
+        });
+        percentInput.value = this.discount.percent ?? '';
+        percentInput.placeholder = t('quoteModal.discountPercent');
+        percentInput.addEventListener('change', () => {
+            if (percentInput.value) { this.discount.percent = percentInput.value; }
+            else { delete this.discount.percent; }
+            this.renderTotals();
+        });
+        discountRow.createEl('span', {
+            text: totals.discount > 0 ? `−${totals.discount.toFixed(2)} €` : '—',
+            cls: 'crm-quote-totals-value'
+        });
+
+        if (totals.discount > 0) {
+            addRow(t('quoteModal.totalsHtDiscounted'), `${totals.htAfterDiscount.toFixed(2)} €`);
+        }
         addRow(t('quoteModal.totalsTva'), `${totals.tva.toFixed(2)} €`);
         addRow(t('quoteModal.totalsTtc'), `${totals.ttc.toFixed(2)} €`, 'ttc');
 
@@ -551,6 +602,7 @@ export class QuoteModal extends Modal {
                 ...params,
                 ...this.customerParams(),
                 ...(this.customerData ? { customerData: this.customerData } : {}),
+                ...(Object.keys(this.discount).length > 0 ? { discount: this.discount } : {}),
                 lines
             });
             const html = await manager.executeFlow(toolName, 'previewQuote', {

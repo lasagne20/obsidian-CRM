@@ -19,12 +19,20 @@ export interface QuoteTemplateLine {
     quantity: string;
     unit?: string;
     taxPercent: string;
+    /** Sous-description affichée sous la ligne dans le devis */
+    description?: string;
 }
 
 export interface QuoteTemplate {
     name: string;
     lines: QuoteTemplateLine[];
     source?: string;
+    /**
+     * Remise globale : passe telle quelle dans les placeholders du devis
+     * ({discount.label}, {discount.percent}...). Ex IpaidThat :
+     * { label, percent, type: "PERCENTS", taxType: "HT" }
+     */
+    discount?: Record<string, string>;
 }
 
 /**
@@ -57,8 +65,13 @@ export async function loadQuoteTemplates(app: any, folder: string): Promise<Quot
                     unitPrice: String(line?.unitPrice ?? '0'),
                     quantity: String(line?.quantity ?? '1'),
                     unit: line?.unit !== undefined ? String(line.unit) : undefined,
-                    taxPercent: String(line?.taxPercent ?? '0')
+                    taxPercent: String(line?.taxPercent ?? '0'),
+                    description: line?.description !== undefined ? String(line.description) : undefined
                 })),
+                discount: (parsed as any).discount && typeof (parsed as any).discount === 'object'
+                    ? Object.fromEntries(
+                        Object.entries((parsed as any).discount).map(([k, v]) => [k, String(v)]))
+                    : undefined,
                 source: file.path
             });
         } catch (error) {
@@ -70,10 +83,15 @@ export async function loadQuoteTemplates(app: any, folder: string): Promise<Quot
 }
 
 /**
- * Totaux des lignes : HT, TVA, TTC (les remises par ligne et la TVA
- * composite exactes restent calculées côté outil de facturation).
+ * Totaux des lignes : HT, remise globale, TVA, TTC. La remise (en %)
+ * s'applique au HT et proportionnellement à la TVA ; les remises par
+ * ligne et la TVA composite exactes restent calculées côté outil de
+ * facturation.
  */
-export function computeTotal(lines: QuoteTemplateLine[]): { ht: number; tva: number; ttc: number } {
+export function computeTotal(
+    lines: QuoteTemplateLine[],
+    discountPercent = 0
+): { ht: number; discount: number; htAfterDiscount: number; tva: number; ttc: number } {
     let ht = 0;
     let tva = 0;
     for (const line of lines) {
@@ -81,5 +99,9 @@ export function computeTotal(lines: QuoteTemplateLine[]): { ht: number; tva: num
         ht += lineHt;
         tva += lineHt * ((parseFloat(line.taxPercent) || 0) / 100);
     }
-    return { ht, tva, ttc: ht + tva };
+    const percent = Math.max(0, Math.min(100, discountPercent || 0));
+    const discount = ht * (percent / 100);
+    const htAfterDiscount = ht - discount;
+    const tvaDiscounted = tva * (1 - percent / 100);
+    return { ht, discount, htAfterDiscount, tva: tvaDiscounted, ttc: htAfterDiscount + tvaDiscounted };
 }
