@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import CRM from "./main";
 import { t, setLanguage, LanguageSetting } from "src/i18n";
 
@@ -530,6 +530,60 @@ export class CRMSettingTab extends PluginSettingTab {
                 (this.plugin.settings as any)[settingKey] = value === "" ? undefined : value;
                 await this.plugin.saveSettings();
               });
+          });
+      }
+
+      // Outil invoicing : charger les profils de facturation depuis
+      // l'API (remplace la saisie manuelle de l'ID par un choix)
+      if (config.type === "invoicing") {
+        new Setting(container)
+          .setName(t("settings.integrationsLoadSenders.name"))
+          .setDesc(t("settings.integrationsLoadSenders.desc"))
+          .addButton((button) => {
+            button.setButtonText(t("settings.integrationsLoadSenders.button")).onClick(async () => {
+              button.setDisabled(true);
+              try {
+                const senders: any[] =
+                  (await this.plugin.integrationManager?.executeFlow(
+                    config.name,
+                    "listSenders",
+                    {}
+                  )) ?? [];
+
+                if (senders.length === 0) {
+                  new Notice(t("settings.integrationsSendersEmpty"));
+                  return;
+                }
+
+                const settingKey = `integrations.${config.name}.senderId`;
+                new Setting(container)
+                  .setName(t("settings.integrationsSenderPick.name"))
+                  .addDropdown((dropdown) => {
+                    dropdown.addOption("", "—");
+                    for (const sender of senders) {
+                      const id = String(sender.id);
+                      dropdown.addOption(
+                        id,
+                        `${sender.profile_name ?? sender.name ?? id} (ID: ${id})`
+                      );
+                    }
+                    dropdown
+                      .setValue(String((this.plugin.settings as any)[settingKey] ?? ""))
+                      .onChange(async (value) => {
+                        (this.plugin.settings as any)[settingKey] = value === "" ? undefined : value;
+                        await this.plugin.saveSettings();
+                        new Notice(t("settings.integrationsSenderPick.saved"));
+                      });
+                  });
+              } catch (error) {
+                console.error("[CRM] listSenders failed", error);
+                new Notice(
+                  `${t("quoteModal.error")} : ${error instanceof Error ? error.message : error}`
+                );
+              } finally {
+                button.setDisabled(false);
+              }
+            });
           });
       }
     }

@@ -122,6 +122,12 @@ export const EN: Record<string, string> = {
   'settings.integrationsEmpty': 'No integration found. Add a YAML file in the Integrations folder of your config.',
   'settings.integrationsInvalid': 'invalid configuration',
   'settings.integrationsDisabled': 'disabled',
+  'settings.integrationsLoadSenders.name': 'Billing profiles',
+  'settings.integrationsLoadSenders.desc': "Load the tool's billing profiles from its API and pick the one used for quotes.",
+  'settings.integrationsLoadSenders.button': 'Load profiles',
+  'settings.integrationsSendersEmpty': 'No billing profile found.',
+  'settings.integrationsSenderPick.name': 'Profile used for quotes',
+  'settings.integrationsSenderPick.saved': 'Profile saved.',
 
   // Quote modal
   'quoteModal.title': 'Generate a quote',

@@ -122,6 +122,12 @@ export const FR: Record<string, string> = {
   'settings.integrationsEmpty': 'Aucune intégration trouvée. Ajoutez un YAML dans le dossier Integrations de votre config.',
   'settings.integrationsInvalid': 'configuration invalide',
   'settings.integrationsDisabled': 'désactivé',
+  'settings.integrationsLoadSenders.name': 'Profils de facturation',
+  'settings.integrationsLoadSenders.desc': "Charge les profils de facturation depuis l'API de l'outil et permet de choisir celui à utiliser pour les devis.",
+  'settings.integrationsLoadSenders.button': 'Charger les profils',
+  'settings.integrationsSendersEmpty': 'Aucun profil de facturation trouvé.',
+  'settings.integrationsSenderPick.name': 'Profil à utiliser pour les devis',
+  'settings.integrationsSenderPick.saved': 'Profil enregistré.',
 
   // Modal devis
   'quoteModal.title': 'Générer un devis',
