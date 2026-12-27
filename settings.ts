@@ -543,12 +543,20 @@ export class CRMSettingTab extends PluginSettingTab {
             button.setButtonText(t("settings.integrationsLoadSenders.button")).onClick(async () => {
               button.setDisabled(true);
               try {
-                const senders: any[] =
+                const result =
                   (await this.plugin.integrationManager?.executeFlow(
                     config.name,
                     "listSenders",
                     {}
                   )) ?? [];
+
+                // L'API peut renvoyer un tableau direct ou un objet
+                // paginé {count, next, previous, results}
+                const senders: any[] = Array.isArray(result)
+                  ? result
+                  : Array.isArray(result?.results)
+                    ? result.results
+                    : [];
 
                 if (senders.length === 0) {
                   new Notice(t("settings.integrationsSendersEmpty"));
