@@ -52,6 +52,8 @@ export class QuoteModal extends Modal {
     private customerData: Record<string, any> | null = null;
     /** Lignes en attente pendant la validation du client */
     private pendingLines: QuoteTemplateLine[] = [];
+    /** Client déjà validé (ou contourné) : pas de second écran à l'aperçu */
+    private clientValidated = false;
 
     constructor(app: App, private context: QuoteModalContext) {
         super(app);
@@ -74,6 +76,20 @@ export class QuoteModal extends Modal {
                 this.customerCandidates = [String(raw)];
             }
             this.selectedCustomerLink = this.customerCandidates[0] || '';
+        }
+
+        // Validation du client AVANT tout le reste : si le SIRET manque,
+        // l'écran de recherche s'ouvre en premier, l'éditeur de lignes
+        // n'apparaît qu'après ("Continuer" ou "Confirmer").
+        if (this.context.adapterApp && this.selectedCustomerLink) {
+            this.customerData = await resolveCustomerData(
+                this.context.adapterApp,
+                this.selectedCustomerLink
+            );
+        }
+        if (!this.customerData?.siret && this.context.lookupTool && this.selectedCustomerLink) {
+            await this.renderClientValidation(() => this.renderEditor());
+            return;
         }
 
         await this.renderEditor();
@@ -124,6 +140,10 @@ export class QuoteModal extends Modal {
             }
             select.addEventListener('change', () => {
                 this.selectedCustomerLink = select.value;
+                // Le client change : ses données (SIRET) doivent être
+                // revalidées à l'aperçu
+                this.customerData = null;
+                this.clientValidated = false;
             });
         }
 
@@ -319,10 +339,12 @@ export class QuoteModal extends Modal {
             );
         }
 
-        // SIRET manquant + outil de recherche disponible :
-        // écran de validation avant de créer le devis
-        if (!this.customerData?.siret && this.context.lookupTool && this.selectedCustomerLink) {
-            await this.renderClientValidation();
+        // SIRET manquant + outil de recherche disponible + client pas
+        // encore validé (changement de client en cours d'édition) :
+        // écran de validation avant la création du devis
+        if (!this.customerData?.siret && !this.clientValidated
+            && this.context.lookupTool && this.selectedCustomerLink) {
+            await this.renderClientValidation(() => this.createDraft(this.pendingLines));
             return;
         }
 
@@ -333,7 +355,7 @@ export class QuoteModal extends Modal {
     // Validation du client (recherche SIRET + écriture dans la fiche)
     // ------------------------------------------------------------------
 
-    private async renderClientValidation() {
+    private async renderClientValidation(next: () => Promise<void>) {
         const { contentEl } = this;
         contentEl.empty();
         contentEl.addClass('crm-quote-content');
@@ -425,7 +447,8 @@ export class QuoteModal extends Modal {
         });
         skip.addEventListener('click', async () => {
             collectForm();
-            await this.createDraft(this.pendingLines);
+            this.clientValidated = true;
+            await next();
         });
 
         actions.createDiv({ cls: 'crm-quote-actions-spacer' });
@@ -436,8 +459,9 @@ export class QuoteModal extends Modal {
         });
         confirm.addEventListener('click', async () => {
             collectForm();
+            this.clientValidated = true;
             await this.saveCustomerDataToFiche();
-            await this.createDraft(this.pendingLines);
+            await next();
         });
     }
 

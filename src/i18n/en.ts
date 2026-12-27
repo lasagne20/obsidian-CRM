@@ -163,7 +163,7 @@ export const EN: Record<string, string> = {
 
   // Client SIRET / address validation
   'quoteModal.clientTitle': 'Client information',
-  'quoteModal.clientIntro': "This institution has no SIRET. Let's look it up in the companies registry to complete the quote.",
+  'quoteModal.clientIntro': "This institution has no SIRET. Let's look it up in the companies registry before generating the quote.",
   'quoteModal.clientSearching': 'Searching for the establishment...',
   'quoteModal.siret': 'SIRET',
   'quoteModal.address': 'Address',
