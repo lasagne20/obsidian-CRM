@@ -196,7 +196,8 @@ export default class CRM extends Plugin {
         this.integrationManager,
         this.app,
         this.obsidianApp,
-        `${configPath}/Templates devis`
+        `${configPath}/Templates devis`,
+        this.integrationLoader
     );
 
     // Load class names from YAML config files

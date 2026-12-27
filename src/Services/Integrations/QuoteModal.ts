@@ -9,7 +9,12 @@
  */
 
 import { App, Modal, Notice } from 'obsidian';
-import { IntegrationManager, FlowParams } from 'markdown-crm';
+import {
+    IntegrationManager,
+    FlowParams,
+    IApp,
+    resolveCustomerData
+} from 'markdown-crm';
 import { QuoteTemplate, QuoteTemplateLine, computeTotal } from './QuoteTemplates';
 import { t } from '../../i18n';
 
@@ -18,6 +23,10 @@ export interface QuoteModalContext {
     toolName: string;
     params: FlowParams;          // { instance, with: { customer: ... } }
     templates: QuoteTemplate[];
+    /** Adaptateur IApp (résolution de la note Institution liée) */
+    adapterApp?: IApp;
+    /** Outil de recherche SIRET (intégration avec company.search) */
+    lookupTool?: string;
     onDone?: () => void;        // ex: needDisplayRefresh
 }
 
@@ -39,6 +48,10 @@ export class QuoteModal extends Modal {
     private emails = '';
     private customerCandidates: string[] = [];
     private selectedCustomerLink = '';
+    /** Données client (SIRET, adresse) : validées avant la création du draft */
+    private customerData: Record<string, any> | null = null;
+    /** Lignes en attente pendant la validation du client */
+    private pendingLines: QuoteTemplateLine[] = [];
 
     constructor(app: App, private context: QuoteModalContext) {
         super(app);
@@ -296,13 +309,180 @@ export class QuoteModal extends Modal {
             new Notice(t('quoteModal.noLines'));
             return;
         }
+        this.pendingLines = lines;
 
+        // Données client (SIRET, adresse) depuis la fiche Institution liée
+        if (this.context.adapterApp && this.selectedCustomerLink) {
+            this.customerData = await resolveCustomerData(
+                this.context.adapterApp,
+                this.selectedCustomerLink
+            );
+        }
+
+        // SIRET manquant + outil de recherche disponible :
+        // écran de validation avant de créer le devis
+        if (!this.customerData?.siret && this.context.lookupTool && this.selectedCustomerLink) {
+            await this.renderClientValidation();
+            return;
+        }
+
+        await this.createDraft(lines);
+    }
+
+    // ------------------------------------------------------------------
+    // Validation du client (recherche SIRET + écriture dans la fiche)
+    // ------------------------------------------------------------------
+
+    private async renderClientValidation() {
+        const { contentEl } = this;
+        contentEl.empty();
+        contentEl.addClass('crm-quote-content');
+
+        contentEl.createEl('h4', { text: t('quoteModal.clientTitle'), cls: 'crm-quote-section-title' });
+        contentEl.createEl('p', {
+            text: t('quoteModal.clientIntro'),
+            cls: 'crm-quote-client-intro'
+        });
+
+        let candidates: any[] = [];
+        const notice = new Notice(t('quoteModal.clientSearching'), 0);
+        try {
+            candidates = (await this.context.manager.executeFlow(
+                this.context.lookupTool!,
+                'lookupCompany',
+                { query: cleanLinkName(this.selectedCustomerLink) }
+            )) ?? [];
+        } catch (error) {
+            console.warn('[CRM] Company lookup failed', error);
+        } finally {
+            notice.hide();
+        }
+
+        // Champs éditables (pré-remplis par la sélection d'un candidat)
+        const form = contentEl.createDiv({ cls: 'crm-quote-client-form' });
+
+        const makeField = (labelKey: string, key: string, placeholder = '') => {
+            const field = form.createDiv({ cls: 'crm-quote-client-field' });
+            field.createEl('label', { text: t(labelKey) });
+            const input = field.createEl('input', { type: 'text' });
+            input.value = String(this.customerData?.[key] ?? '');
+            input.placeholder = placeholder;
+            input.dataset.key = key;
+            return input;
+        };
+
+        makeField('quoteModal.siret', 'siret');
+        makeField('quoteModal.address', 'address');
+        makeField('quoteModal.zip', 'zip');
+        makeField('quoteModal.city', 'city');
+
+        const collectForm = () => {
+            const data: Record<string, any> = { ...this.customerData };
+            for (const input of Array.from(form.querySelectorAll('input[data-key]'))) {
+                data[(input as HTMLInputElement).dataset.key!] = (input as HTMLInputElement).value;
+            }
+            this.customerData = data;
+        };
+
+        // Candidats de la recherche : un clic pré-remplit les champs
+        if (candidates.length > 0) {
+            const list = contentEl.createDiv({ cls: 'crm-quote-candidates' });
+            for (const candidate of candidates.slice(0, 8)) {
+                const item = list.createDiv({ cls: 'crm-quote-candidate' });
+                item.createDiv({
+                    text: candidate.name,
+                    cls: 'crm-quote-candidate-name'
+                });
+                item.createDiv({
+                    text: `SIRET ${candidate.siret ?? '—'} — ${candidate.zip ?? ''} ${candidate.city ?? ''}`.trim(),
+                    cls: 'crm-quote-candidate-detail'
+                });
+                item.addEventListener('click', () => {
+                    list.querySelectorAll('.crm-quote-candidate').forEach(el =>
+                        el.removeClass('is-selected'));
+                    item.addClass('is-selected');
+                    for (const input of Array.from(form.querySelectorAll('input[data-key]'))) {
+                        const key = (input as HTMLInputElement).dataset.key!;
+                        if (candidate[key] !== undefined && candidate[key] !== null) {
+                            (input as HTMLInputElement).value = String(candidate[key]);
+                        }
+                    }
+                    collectForm();
+                });
+            }
+        } else {
+            contentEl.createEl('p', {
+                text: t('quoteModal.noCandidates'),
+                cls: 'crm-quote-warning'
+            });
+        }
+
+        // Actions
+        const actions = contentEl.createDiv({ cls: 'crm-quote-actions' });
+        const skip = actions.createEl('button', {
+            text: t('quoteModal.skipClient'),
+            cls: 'crm-quote-btn-secondary'
+        });
+        skip.addEventListener('click', async () => {
+            collectForm();
+            await this.createDraft(this.pendingLines);
+        });
+
+        actions.createDiv({ cls: 'crm-quote-actions-spacer' });
+
+        const confirm = actions.createEl('button', {
+            text: t('quoteModal.confirmClient'),
+            cls: 'mod-cta'
+        });
+        confirm.addEventListener('click', async () => {
+            collectForm();
+            await this.saveCustomerDataToFiche();
+            await this.createDraft(this.pendingLines);
+        });
+    }
+
+    /**
+     * Écrit le SIRET et l'adresse validés dans la fiche Institution
+     * (une seule fois : les prochains devis partiront complets).
+     */
+    private async saveCustomerDataToFiche(): Promise<void> {
+        const data = this.customerData;
+        const instance = this.context.params.instance;
+        const vault = (instance as any)?.vault;
+
+        if (!data?.siret || !vault?.getFromLink || !this.selectedCustomerLink) {
+            return;
+        }
+
+        try {
+            const classe = await vault.getFromLink(this.selectedCustomerLink);
+            if (!classe?.updatePropertyValue) {
+                return;
+            }
+            if (data.siret) {
+                await classe.updatePropertyValue('siret', data.siret);
+            }
+            if (data.address) {
+                await classe.updatePropertyValue('adresse', data.address);
+            }
+            new Notice(t('quoteModal.savedToInstitution'));
+        } catch (error) {
+            console.warn('[CRM] Customer data write-back failed', error);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Création du draft + aperçu
+    // ------------------------------------------------------------------
+
+    private async createDraft(lines: QuoteTemplateLine[]) {
         const notice = new Notice(t('quoteModal.creating'), 0);
         try {
             const { manager, toolName, params } = this.context;
             const draft = await manager.executeFlow(toolName, 'generateQuote', {
                 ...params,
                 ...this.customerParams(),
+                ...(this.customerData ? { customerData: this.customerData } : {}),
                 lines
             });
             const html = await manager.executeFlow(toolName, 'previewQuote', {

@@ -161,6 +161,19 @@ export const EN: Record<string, string> = {
   'quoteModal.validated': 'Quote validated',
   'quoteModal.error': 'Error',
 
+  // Client SIRET / address validation
+  'quoteModal.clientTitle': 'Client information',
+  'quoteModal.clientIntro': "This institution has no SIRET. Let's look it up in the companies registry to complete the quote.",
+  'quoteModal.clientSearching': 'Searching for the establishment...',
+  'quoteModal.siret': 'SIRET',
+  'quoteModal.address': 'Address',
+  'quoteModal.zip': 'Postal code',
+  'quoteModal.city': 'City',
+  'quoteModal.noCandidates': 'No establishment found. You can enter the details manually or continue without them.',
+  'quoteModal.skipClient': 'Continue without these details',
+  'quoteModal.confirmClient': 'Confirm and continue',
+  'quoteModal.savedToInstitution': 'SIRET and address saved to the Institution note',
+
   // Common
   'common.cancel': 'Cancel',
   'common.close': 'Close',

@@ -4602,6 +4602,69 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
     min-width: 260px;
 }
 
+/* ---- Écran de validation SIRET / adresse du client ---- */
+.crm-quote-client-intro {
+    margin: 4px 0 12px;
+    color: var(--text-muted);
+}
+
+.crm-quote-client-form {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 16px;
+    padding: 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.crm-quote-client-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.crm-quote-client-field label {
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.crm-quote-candidates {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.crm-quote-candidate {
+    padding: 8px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.crm-quote-candidate:hover {
+    border-color: var(--interactive-accent);
+}
+
+.crm-quote-candidate.is-selected {
+    border-color: var(--interactive-accent);
+    background: var(--background-modifier-hover, var(--background-secondary-alt));
+}
+
+.crm-quote-candidate-name {
+    font-weight: 600;
+}
+
+.crm-quote-candidate-detail {
+    font-size: 0.85em;
+    color: var(--text-muted);
+}
+
 /* Settings : section intégrations */
 .crm-integrations-error {
     color: var(--text-error);

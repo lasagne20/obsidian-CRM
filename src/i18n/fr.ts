@@ -161,6 +161,19 @@ export const FR: Record<string, string> = {
   'quoteModal.validated': 'Devis validé',
   'quoteModal.error': 'Erreur',
 
+  // Validation SIRET / adresse du client
+  'quoteModal.clientTitle': 'Informations du client',
+  'quoteModal.clientIntro': "L'institution n'a pas de SIRET. Recherchons-le dans la base des entreprises pour compléter le devis.",
+  'quoteModal.clientSearching': 'Recherche de l\'établissement...',
+  'quoteModal.siret': 'SIRET',
+  'quoteModal.address': 'Adresse',
+  'quoteModal.zip': 'Code postal',
+  'quoteModal.city': 'Ville',
+  'quoteModal.noCandidates': 'Aucun établissement trouvé. Vous pouvez saisir les informations manuellement ou continuer sans.',
+  'quoteModal.skipClient': 'Continuer sans ces infos',
+  'quoteModal.confirmClient': 'Confirmer et continuer',
+  'quoteModal.savedToInstitution': 'SIRET et adresse enregistrés dans la fiche Institution',
+
   // Commun
   'common.cancel': 'Annuler',
   'common.close': 'Fermer',
