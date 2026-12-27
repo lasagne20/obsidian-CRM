@@ -457,5 +457,81 @@ export class CRMSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           });
       });
+
+    // ============ Integrations (invoicing tools, LLMs...) ============
+    // Chaque outil est un YAML dans <configPath>/Integrations : les
+    // champs ci-dessous sont générés depuis sa déclaration "settings".
+    new Setting(containerEl).setName(t("settings.integrationsSection")).setHeading();
+
+    const integrationsContainer = containerEl.createDiv({ cls: "crm-integrations-settings" });
+    this.renderIntegrationSettings(integrationsContainer);
+  }
+
+  /**
+   * Rend les settings déclarés par chaque intégration trouvée dans le
+   * vault (chargement asynchrone : la section se remplit quand la
+   * config est lue).
+   */
+  private async renderIntegrationSettings(container: HTMLElement): Promise<void> {
+    const loader = this.plugin.integrationLoader;
+    if (!loader) {
+      container.createEl("p", { text: t("settings.integrationsNoVault") });
+      return;
+    }
+
+    let names: string[] = [];
+    try {
+      names = await loader.listNames();
+    } catch (error) {
+      console.warn("[CRM] Integrations listing failed", error);
+    }
+
+    if (names.length === 0) {
+      container.createEl("p", { text: t("settings.integrationsEmpty") });
+      return;
+    }
+
+    for (const name of names) {
+      let config: any = null;
+      try {
+        config = await loader.load(name);
+      } catch (error) {
+        console.warn(`[CRM] Integration config error: ${name}`, error);
+        container.createEl("p", {
+          text: `${name} — ${t("settings.integrationsInvalid")}`,
+          cls: "crm-integrations-error"
+        });
+        continue;
+      }
+      if (!config) { continue; }
+
+      const toolHeading = container.createEl("h3", { cls: "crm-integrations-tool" });
+      toolHeading.setText(`${config.name} (${config.type})`);
+      if (config.enabled === false) {
+        toolHeading.append(` — ${t("settings.integrationsDisabled")}`);
+      }
+
+      for (const [key, decl] of Object.entries<any>(config.settings || {})) {
+        const settingKey = `integrations.${config.name}.${key}`;
+        const desc = decl.help
+          ? `${decl.label}${decl.required ? " *" : ""} — ${decl.help}`
+          : `${decl.label}${decl.required ? " *" : ""}`;
+
+        new Setting(container)
+          .setName(decl.label || key)
+          .setDesc(desc)
+          .addText((text) => {
+            const input = text.inputEl;
+            input.type = decl.type === "secret" ? "password" : "text";
+            text
+              .setPlaceholder(decl.default !== undefined ? String(decl.default) : "")
+              .setValue((this.plugin.settings as any)[settingKey] ?? "")
+              .onChange(async (value) => {
+                (this.plugin.settings as any)[settingKey] = value === "" ? undefined : value;
+                await this.plugin.saveSettings();
+              });
+          });
+      }
+    }
   }
 }

@@ -116,6 +116,33 @@ export const EN: Record<string, string> = {
   'settings.aiWriteMode.confirm': 'Confirm (recommended)',
   'settings.aiWriteMode.auto': 'Auto (no confirmation)',
 
+  // Integrations (invoicing tools, LLMs...)
+  'settings.integrationsSection': 'Integrations',
+  'settings.integrationsNoVault': 'Vault not initialized — reload the plugin.',
+  'settings.integrationsEmpty': 'No integration found. Add a YAML file in the Integrations folder of your config.',
+  'settings.integrationsInvalid': 'invalid configuration',
+  'settings.integrationsDisabled': 'disabled',
+
+  // Quote modal
+  'quoteModal.title': 'Generate a quote',
+  'quoteModal.customer': 'Customer',
+  'quoteModal.noCustomer': 'No identifiable customer on this note (missing or empty property).',
+  'quoteModal.template': 'Template',
+  'quoteModal.lines': 'Quote lines',
+  'quoteModal.lineDescription': 'Description',
+  'quoteModal.addLine': 'Add a line',
+  'quoteModal.preview': 'Preview',
+  'quoteModal.backToEdit': 'Edit lines',
+  'quoteModal.validate': 'Validate quote',
+  'quoteModal.sendEmail': 'Send by email on validation',
+  'quoteModal.emails': 'Email addresses (comma separated)',
+  'quoteModal.total': 'Total',
+  'quoteModal.noLines': 'Add at least one line to the quote.',
+  'quoteModal.creating': 'Creating draft...',
+  'quoteModal.validating': 'Validating quote...',
+  'quoteModal.validated': 'Quote validated',
+  'quoteModal.error': 'Error',
+
   // Common
   'common.cancel': 'Cancel',
   'common.close': 'Close',

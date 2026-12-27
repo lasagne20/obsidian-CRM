@@ -1,7 +1,8 @@
 import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile } from 'obsidian';
 import * as L from 'leaflet';
-import { Vault, ISettings, DashboardRenderer } from 'markdown-crm';
+import { Vault, ISettings, DashboardRenderer, IntegrationConfigLoader, IntegrationManager } from 'markdown-crm';
 import { ObsidianApp } from 'src/App';
+import { ObsidianHttpTransport, ModalAwareIntegrationManager } from 'src/Services/Integrations';
 import { CRMSettingTab } from 'settings';
 import { FileFolderManager } from 'src/FileFolderManager';
 import { ClassFileModals } from 'src/Modals/Modals';
@@ -81,6 +82,9 @@ export default class CRM extends Plugin {
   public vault: Vault;
   public obsidianApp: ObsidianApp;
   public settings: Settings = DEFAULT_SETTINGS;
+  // Configurable integrations (see src/Services/Integrations)
+  public integrationLoader: IntegrationConfigLoader | null = null;
+  public integrationManager: IntegrationManager | null = null;
   private currentFilePath: string | null = null;
   private currentDisplayGeneration: number = 0;
   // Vault version: incremented on every metadata change and file
@@ -141,6 +145,8 @@ export default class CRM extends Plugin {
     
     // Initialize the ObsidianApp adapter with settings
     this.obsidianApp = new ObsidianApp(this.app, this.settings);
+    // Persist settings written via IApp.setSetting (integration secrets)
+    this.obsidianApp.setSaveSettingsCallback(() => this.saveSettings());
     
     // Register display refresh callback
     this.obsidianApp.setDisplayRefreshCallback(() => {
@@ -178,6 +184,20 @@ export default class CRM extends Plugin {
     // lisaient un Vault.classes vide ou périmé (le bouton
     // "Recharger les classes" n'avait donc aucun effet visible).
     await this.vault.initialize();
+
+    // Configurable integrations (invoicing tools, LLMs...) : configs YAML
+    // in <configPath>/Integrations, HTTP via requestUrl, settings stored
+    // under "integrations.<tool>.<key>". The modal-aware proxy opens the
+    // quote modal for invoicing generateQuote flows (button on fiche).
+    const integrationsPath = `${configPath}/Integrations`;
+    this.integrationLoader = new IntegrationConfigLoader(integrationsPath, this.vault);
+    this.integrationManager = new IntegrationManager(this.obsidianApp, this.integrationLoader, new ObsidianHttpTransport());
+    (this.vault as any).integrationManager = new ModalAwareIntegrationManager(
+        this.integrationManager,
+        this.app,
+        this.obsidianApp,
+        `${configPath}/Templates devis`
+    );
 
     // Load class names from YAML config files
     const knownClasses = await this.loadClassNamesFromConfig();

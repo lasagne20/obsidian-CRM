@@ -11,11 +11,19 @@ import { t } from './i18n';
 export class ObsidianApp implements IApp {
     private settings: ISettings = {};
     private displayRefreshCallback: (() => void) | null = null;
+    private saveSettingsCallback: (() => Promise<void>) | null = null;
 
     constructor(private app: App, settings?: ISettings) {
         if (settings) {
             this.settings = settings;
         }
+    }
+
+    /**
+     * Callback de persistance des settings (appelé par setSetting)
+     */
+    setSaveSettingsCallback(callback: () => Promise<void>) {
+        this.saveSettingsCallback = callback;
     }
 
     /**
@@ -484,12 +492,14 @@ export class ObsidianApp implements IApp {
     }
 
     getSetting(key: string): any {
-        // Settings are handled by the plugin
-        return null;
+        // Settings stored by the plugin under flat keys
+        // (convention: "integrations.<tool>.<setting>")
+        return (this.settings as any)[key] ?? null;
     }
 
     async setSetting(key: string, value: any): Promise<void> {
-        // Settings are handled by the plugin
+        (this.settings as any)[key] = value;
+        await this.saveSettingsCallback?.();
     }
 
     getSettings(): ISettings {

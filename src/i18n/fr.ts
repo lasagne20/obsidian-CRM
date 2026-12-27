@@ -116,6 +116,33 @@ export const FR: Record<string, string> = {
   'settings.aiWriteMode.confirm': 'Confirmation (recommandé)',
   'settings.aiWriteMode.auto': 'Auto (sans confirmation)',
 
+  // Intégrations (outils de facturation, LLMs...)
+  'settings.integrationsSection': 'Intégrations',
+  'settings.integrationsNoVault': 'Vault non initialisé — rechargez le plugin.',
+  'settings.integrationsEmpty': 'Aucune intégration trouvée. Ajoutez un YAML dans le dossier Integrations de votre config.',
+  'settings.integrationsInvalid': 'configuration invalide',
+  'settings.integrationsDisabled': 'désactivé',
+
+  // Modal devis
+  'quoteModal.title': 'Générer un devis',
+  'quoteModal.customer': 'Client',
+  'quoteModal.noCustomer': 'Aucun client identifiable sur cette fiche (propriété manquante ou vide).',
+  'quoteModal.template': 'Template',
+  'quoteModal.lines': 'Lignes du devis',
+  'quoteModal.lineDescription': 'Description',
+  'quoteModal.addLine': 'Ajouter une ligne',
+  'quoteModal.preview': 'Aperçu',
+  'quoteModal.backToEdit': 'Modifier les lignes',
+  'quoteModal.validate': 'Valider le devis',
+  'quoteModal.sendEmail': "Envoyer par email à la validation",
+  'quoteModal.emails': 'Adresses email (séparées par des virgules)',
+  'quoteModal.total': 'Total',
+  'quoteModal.noLines': 'Ajoutez au moins une ligne au devis.',
+  'quoteModal.creating': 'Création du brouillon...',
+  'quoteModal.validating': 'Validation du devis...',
+  'quoteModal.validated': 'Devis validé',
+  'quoteModal.error': 'Erreur',
+
   // Commun
   'common.cancel': 'Annuler',
   'common.close': 'Fermer',
