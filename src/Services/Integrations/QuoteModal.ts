@@ -1,10 +1,11 @@
 /**
  * QuoteModal : génération de devis via une intégration "invoicing".
  *
- * Flux : template -> lignes éditables -> brouillon côté outil ->
- * aperçu HTML réel -> validation (numérotation + PDF + attachement
- * financeurs). Le devis reste en brouillon tant que "Valider" n'est
- * pas cliqué ; "Modifier" supprime le brouillon et rend l'éditeur.
+ * Flux : template -> lignes éditables (tableau) -> brouillon côté
+ * outil -> aperçu HTML réel -> validation (numérotation + PDF +
+ * attachement financeurs). Le devis reste en brouillon tant que
+ * "Valider" n'est pas cliqué ; "Modifier" supprime le brouillon et
+ * rend l'éditeur.
  */
 
 import { App, Modal, Notice } from 'obsidian';
@@ -45,6 +46,7 @@ export class QuoteModal extends Modal {
 
     async onOpen() {
         this.titleEl.setText(t('quoteModal.title'));
+        this.modalEl.addClass('crm-quote-modal');
 
         // Résolution du client : la propriété peut être un chemin imbriqué
         // (ex: financeurs.financeur -> un ou plusieurs financeurs)
@@ -78,23 +80,29 @@ export class QuoteModal extends Modal {
     private async renderEditor() {
         const { contentEl } = this;
         contentEl.empty();
+        contentEl.addClass('crm-quote-content');
         this.draft = null;
 
-        // Client (propriété de la fiche, ex: financeurs.financeur)
+        // ---- En-tête : client + template ----
+        const head = contentEl.createDiv({ cls: 'crm-quote-head' });
+
+        const headClient = head.createDiv({ cls: 'crm-quote-head-field' });
+        headClient.createEl('span', {
+            text: t('quoteModal.customer'),
+            cls: 'crm-quote-head-label'
+        });
         if (this.customerCandidates.length === 0) {
-            contentEl.createEl('p', {
+            headClient.createEl('span', {
                 text: t('quoteModal.noCustomer'),
                 cls: 'crm-quote-warning'
             });
         } else if (this.customerCandidates.length === 1) {
-            const head = contentEl.createDiv({ cls: 'crm-quote-customer' });
-            head.createEl('strong', { text: `${t('quoteModal.customer')} : ` });
-            head.append(cleanLinkName(this.customerCandidates[0]));
+            headClient.createEl('strong', {
+                text: cleanLinkName(this.customerCandidates[0]),
+                cls: 'crm-quote-head-value'
+            });
         } else {
-            // Plusieurs financeurs/clients : sélection
-            const row = contentEl.createDiv({ cls: 'crm-quote-template-row' });
-            row.createEl('label', { text: t('quoteModal.customer') });
-            const select = row.createEl('select');
+            const select = headClient.createEl('select');
             for (const link of this.customerCandidates) {
                 select.createEl('option', {
                     text: cleanLinkName(link),
@@ -106,86 +114,138 @@ export class QuoteModal extends Modal {
             });
         }
 
-        // Choix du template
-        if (this.context.templates.length > 0 && this.lines.length === 0) {
-            const row = contentEl.createDiv({ cls: 'crm-quote-template-row' });
-            row.createEl('label', { text: t('quoteModal.template') });
-            const select = row.createEl('select');
+        if (this.context.templates.length > 0) {
+            const headTemplate = head.createDiv({ cls: 'crm-quote-head-field' });
+            headTemplate.createEl('span', {
+                text: t('quoteModal.template'),
+                cls: 'crm-quote-head-label'
+            });
+            const select = headTemplate.createEl('select');
             select.createEl('option', { text: '—', attr: { value: '' } });
             for (const template of this.context.templates) {
-                select.createEl('option', { text: template.name, attr: { value: template.source || template.name } });
+                select.createEl('option', {
+                    text: template.name,
+                    attr: { value: template.source || template.name }
+                });
             }
             select.addEventListener('change', () => {
                 const template = this.context.templates.find(tpl =>
                     (tpl.source || tpl.name) === select.value);
                 this.lines = template ? template.lines.map(line => ({ ...line })) : [];
-                this.renderLinesEditor(contentEl);
+                this.renderLinesTable(contentEl);
             });
         }
 
-        this.renderLinesEditor(contentEl);
+        contentEl.createEl('h4', { text: t('quoteModal.lines'), cls: 'crm-quote-section-title' });
+
+        this.renderLinesTable(contentEl);
     }
 
-    private linesContainer: HTMLElement | null = null;
+    private linesTable: HTMLElement | null = null;
 
-    private renderLinesEditor(contentEl: HTMLElement) {
-        if (!this.linesContainer) {
-            this.linesContainer = contentEl.createDiv({ cls: 'crm-quote-lines' });
+    private renderLinesTable(contentEl: HTMLElement) {
+        if (this.linesTable) {
+            this.linesTable.remove();
         }
-        const container = this.linesContainer;
-        container.empty();
+        // Retire aussi les boutons de la précédente édition
+        contentEl.querySelector('.crm-quote-actions')?.remove();
 
+        const table = contentEl.createDiv({ cls: 'crm-quote-table' });
+        this.linesTable = table;
+
+        // ---- En-têtes de colonnes ----
+        const head = table.createDiv({ cls: 'crm-quote-row crm-quote-row-head' });
+        head.createEl('span', { text: t('quoteModal.colDescription') });
+        head.createEl('span', { text: t('quoteModal.colQty') });
+        head.createEl('span', { text: t('quoteModal.colUnit') });
+        head.createEl('span', { text: t('quoteModal.colPrice') });
+        head.createEl('span', { text: t('quoteModal.colVat') });
+        head.createEl('span', { text: t('quoteModal.colTotal') });
+        head.createEl('span', { text: '' });
+
+        // ---- Lignes ----
         for (const [index, line] of this.lines.entries()) {
-            const rowEl = container.createDiv({ cls: 'crm-quote-line' });
+            const rowEl = table.createDiv({ cls: 'crm-quote-row' });
 
-            const name = rowEl.createEl('input', { type: 'text' });
+            const name = rowEl.createEl('input', { type: 'text', cls: 'crm-quote-cell-desc' });
             name.value = line.name;
             name.placeholder = t('quoteModal.lineDescription');
             name.addEventListener('change', () => {
                 this.lines[index].name = name.value;
+                this.renderTotals();
             });
 
-            const quantity = rowEl.createEl('input', { type: 'text', cls: 'crm-quote-qty' });
+            const quantity = rowEl.createEl('input', { type: 'number', cls: 'crm-quote-cell-qty' });
             quantity.value = line.quantity;
             quantity.addEventListener('change', () => {
                 this.lines[index].quantity = quantity.value;
                 this.renderTotals();
             });
 
-            const price = rowEl.createEl('input', { type: 'text', cls: 'crm-quote-price' });
+            const unit = rowEl.createEl('input', { type: 'text', cls: 'crm-quote-cell-unit' });
+            unit.value = line.unit ?? '';
+            unit.placeholder = t('quoteModal.colUnitPlaceholder');
+            unit.addEventListener('change', () => {
+                this.lines[index].unit = unit.value || undefined;
+            });
+
+            const price = rowEl.createEl('input', { type: 'number', cls: 'crm-quote-cell-price' });
             price.value = line.unitPrice;
             price.addEventListener('change', () => {
                 this.lines[index].unitPrice = price.value;
                 this.renderTotals();
             });
 
-            const tax = rowEl.createEl('input', { type: 'text', cls: 'crm-quote-tax' });
+            const tax = rowEl.createEl('input', { type: 'number', cls: 'crm-quote-cell-vat' });
             tax.value = line.taxPercent;
             tax.addEventListener('change', () => {
                 this.lines[index].taxPercent = tax.value;
                 this.renderTotals();
             });
 
-            const remove = rowEl.createEl('button', { text: '✕', cls: 'crm-quote-remove' });
+            const lineTotal = rowEl.createEl('span', {
+                cls: 'crm-quote-cell-total',
+                text: this.lineTotalText(line)
+            });
+            lineTotal.dataset.index = String(index);
+
+            const remove = rowEl.createEl('button', {
+                text: '✕',
+                cls: 'crm-quote-remove'
+            });
             remove.addEventListener('click', () => {
                 this.lines.splice(index, 1);
-                this.renderLinesEditor(contentEl);
+                this.renderLinesTable(contentEl);
             });
         }
 
-        const add = container.createEl('button', {
+        if (this.lines.length === 0) {
+            table.createDiv({
+                cls: 'crm-quote-empty',
+                text: t('quoteModal.noLines')
+            });
+        }
+
+        // ---- Totaux ----
+        const totalsEl = table.createDiv({ cls: 'crm-quote-totals' });
+        totalsEl.addClass('crm-quote-totals-box');
+        this.totalsEl = totalsEl;
+        this.renderTotals();
+
+        // ---- Boutons ----
+        const actions = contentEl.createDiv({ cls: 'crm-quote-actions' });
+        actions.addClass('crm-quote-actions-edit');
+        const add = actions.createEl('button', {
             text: t('quoteModal.addLine'),
-            cls: 'crm-quote-add-line'
+            cls: 'crm-quote-btn-secondary'
         });
         add.addEventListener('click', () => {
             this.lines.push({ name: '', unitPrice: '0', quantity: '1', taxPercent: '0' });
-            this.renderLinesEditor(contentEl);
+            this.renderLinesTable(contentEl);
         });
 
-        this.renderTotals();
+        actions.createDiv({ cls: 'crm-quote-actions-spacer' });
 
-        // Boutons d'action
-        const actions = container.createDiv({ cls: 'crm-quote-actions' });
         const previewButton = actions.createEl('button', {
             text: t('quoteModal.preview'),
             cls: 'mod-cta'
@@ -193,17 +253,37 @@ export class QuoteModal extends Modal {
         previewButton.addEventListener('click', () => this.onPreview());
     }
 
+    private totalsEl: HTMLElement | null = null;
+
+    private lineTotalText(line: QuoteTemplateLine): string {
+        const ht = (parseFloat(line.unitPrice) || 0) * (parseFloat(line.quantity) || 0);
+        return `${ht.toFixed(2)} €`;
+    }
+
     private renderTotals() {
-        const container = this.linesContainer;
-        if (!container) { return; }
-        const existing = container.querySelector('.crm-quote-totals');
-        existing?.remove();
+        const totalsEl = this.totalsEl;
+        if (!totalsEl) { return; }
+        totalsEl.empty();
 
         const totals = computeTotal(this.lines.filter(l => l.name));
-        const totalsEl = container.createDiv({ cls: 'crm-quote-totals' });
-        totalsEl.createEl('span', {
-            text: `${t('quoteModal.total')} : ${totals.ht.toFixed(2)} € HT + ${totals.tva.toFixed(2)} € TVA = ${totals.ttc.toFixed(2)} €`
-        });
+        const addRow = (label: string, value: string, cls?: string) => {
+            const row = totalsEl.createDiv({ cls: 'crm-quote-totals-row' });
+            row.createEl('span', { text: label });
+            row.createEl('span', { text: value, cls: cls ? `crm-quote-totals-${cls}` : undefined });
+        };
+        addRow(t('quoteModal.totalsHt'), `${totals.ht.toFixed(2)} €`);
+        addRow(t('quoteModal.totalsTva'), `${totals.tva.toFixed(2)} €`);
+        addRow(t('quoteModal.totalsTtc'), `${totals.ttc.toFixed(2)} €`, 'ttc');
+
+        // Rafraîchit les totaux par ligne
+        if (this.linesTable) {
+            for (const cell of Array.from(this.linesTable.querySelectorAll('.crm-quote-cell-total'))) {
+                const index = Number((cell as HTMLElement).dataset.index);
+                if (this.lines[index]) {
+                    (cell as HTMLElement).setText(this.lineTotalText(this.lines[index]));
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -241,28 +321,45 @@ export class QuoteModal extends Modal {
     private renderPreview(html: string) {
         const { contentEl } = this;
         contentEl.empty();
+        contentEl.addClass('crm-quote-content');
+
+        contentEl.createEl('h4', { text: t('quoteModal.previewTitle'), cls: 'crm-quote-section-title' });
 
         const frame = contentEl.createEl('iframe', { cls: 'crm-quote-preview' });
         frame.setAttribute('srcdoc', html);
 
+        contentEl.createEl('h4', { text: t('quoteModal.optionsTitle'), cls: 'crm-quote-section-title' });
+
         const options = contentEl.createDiv({ cls: 'crm-quote-options' });
         const sendCheckbox = options.createEl('input', { type: 'checkbox' });
         sendCheckbox.checked = this.sendEmail;
+        sendCheckbox.addClass('crm-quote-checkbox');
         sendCheckbox.addEventListener('change', () => {
             this.sendEmail = sendCheckbox.checked;
         });
-        options.createEl('label', { text: t('quoteModal.sendEmail') });
-
-        const emailInput = options.createEl('input', { type: 'text', cls: 'crm-quote-emails' });
-        emailInput.value = this.emails;
-        emailInput.placeholder = t('quoteModal.emails');
-        emailInput.addEventListener('change', () => {
-            this.emails = emailInput.value;
+        options.createEl('label', {
+            text: t('quoteModal.sendEmail'),
+            cls: 'crm-quote-options-label'
         });
 
+        if (this.sendEmail) {
+            const emailRow = options.createDiv({ cls: 'crm-quote-email-row' });
+            emailRow.createEl('span', { text: t('quoteModal.emails'), cls: 'crm-quote-head-label' });
+            const emailInput = emailRow.createEl('input', { type: 'text', cls: 'crm-quote-emails' });
+            emailInput.value = this.emails;
+            emailInput.addEventListener('change', () => {
+                this.emails = emailInput.value;
+            });
+        }
+
         const actions = contentEl.createDiv({ cls: 'crm-quote-actions' });
-        const edit = actions.createEl('button', { text: t('quoteModal.backToEdit') });
+        const edit = actions.createEl('button', {
+            text: t('quoteModal.backToEdit'),
+            cls: 'crm-quote-btn-secondary'
+        });
         edit.addEventListener('click', () => this.onBackToEdit());
+
+        actions.createDiv({ cls: 'crm-quote-actions-spacer' });
 
         const validate = actions.createEl('button', {
             text: t('quoteModal.validate'),

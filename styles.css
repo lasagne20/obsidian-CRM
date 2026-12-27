@@ -4377,10 +4377,65 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
 /* ============================================================
    Modal "Générer devis" (intégrations invoicing)
    ============================================================ */
-.crm-quote-customer {
-    padding: 6px 0;
-    margin-bottom: 6px;
-    border-bottom: 1px solid var(--background-modifier-border);
+.crm-quote-modal {
+    width: min(92vw, 980px);
+}
+
+.crm-quote-modal .modal-content {
+    padding: 18px 24px 20px;
+}
+
+.crm-quote-content {
+    min-height: 340px;
+}
+
+.crm-quote-modal .modal-title {
+    font-size: 1.25em;
+    margin-bottom: 12px;
+}
+
+.crm-quote-section-title {
+    margin: 14px 0 8px;
+    font-size: 1em;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+/* ---- En-tête : client + template ---- */
+.crm-quote-head {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.crm-quote-head-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 240px;
+}
+
+.crm-quote-head-label {
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.crm-quote-head-value {
+    font-size: 1.05em;
+}
+
+.crm-quote-head-field select {
+    flex: 1;
+    min-width: 140px;
 }
 
 .crm-quote-warning {
@@ -4388,73 +4443,163 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
     font-style: italic;
 }
 
-.crm-quote-template-row {
-    display: flex;
-    align-items: center;
+/* ---- Tableau des lignes ---- */
+.crm-quote-table {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.crm-quote-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) 70px 90px 120px 70px 100px 32px;
     gap: 8px;
-    margin-bottom: 10px;
-}
-
-.crm-quote-line {
-    display: flex;
-    gap: 6px;
     align-items: center;
-    margin-bottom: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.crm-quote-line input[type="text"] {
-    flex: 1;
+.crm-quote-row:last-child {
+    border-bottom: none;
 }
 
-.crm-quote-line .crm-quote-qty,
-.crm-quote-line .crm-quote-tax {
-    flex: 0 0 60px;
+.crm-quote-row-head {
+    background: var(--background-secondary);
+    font-size: 0.78em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+    padding: 8px 10px;
 }
 
-.crm-quote-line .crm-quote-price {
-    flex: 0 0 90px;
+.crm-quote-row input {
+    width: 100%;
+}
+
+.crm-quote-row-head span,
+.crm-quote-cell-total {
+    text-align: right;
+}
+
+.crm-quote-row-head span:first-child {
+    text-align: left;
+}
+
+.crm-quote-cell-total {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.crm-quote-row:nth-child(even):not(.crm-quote-row-head) {
+    background: var(--background-secondary-alt);
 }
 
 .crm-quote-remove {
-    flex: 0 0 auto;
     padding: 2px 8px;
+    font-size: 0.85em;
+    color: var(--text-muted);
 }
 
-.crm-quote-add-line {
-    margin-bottom: 10px;
+.crm-quote-remove:hover {
+    color: var(--text-error);
 }
 
-.crm-quote-totals {
-    margin: 8px 0;
-    font-weight: 600;
+.crm-quote-empty {
+    padding: 18px 12px;
+    text-align: center;
+    color: var(--text-muted);
+    font-style: italic;
 }
 
+/* ---- Totaux ---- */
+.crm-quote-totals-box {
+    margin: 12px 0 4px;
+    padding: 10px 14px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+    max-width: 320px;
+    margin-left: auto;
+}
+
+.crm-quote-totals-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 3px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.crm-quote-totals-row .crm-quote-totals-ttc {
+    font-weight: 700;
+    font-size: 1.15em;
+}
+
+/* ---- Boutons ---- */
 .crm-quote-actions {
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--background-modifier-border);
 }
 
+.crm-quote-actions-spacer {
+    flex: 1;
+}
+
+.crm-quote-btn-secondary {
+    color: var(--text-muted);
+}
+
+.crm-quote-actions .mod-cta {
+    padding: 6px 18px;
+    font-size: 0.95em;
+}
+
+/* ---- Aperçu ---- */
 .crm-quote-preview {
     width: 100%;
-    min-height: 400px;
+    min-height: 480px;
     border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
+    border-radius: 8px;
     background: #fff;
 }
 
 .crm-quote-options {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 10px 0;
+    gap: 10px;
+    margin: 10px 0 4px;
     flex-wrap: wrap;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.crm-quote-options-label {
+    font-weight: 600;
+}
+
+.crm-quote-checkbox {
+    margin: 0;
+}
+
+.crm-quote-email-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    width: 100%;
 }
 
 .crm-quote-emails {
     flex: 1;
-    min-width: 200px;
+    min-width: 260px;
 }
 
 /* Settings : section intégrations */
