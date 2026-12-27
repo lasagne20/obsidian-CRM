@@ -366,19 +366,22 @@ export class QuoteModal extends Modal {
             cls: 'crm-quote-client-intro'
         });
 
-        let candidates: any[] = [];
-        const notice = new Notice(t('quoteModal.clientSearching'), 0);
-        try {
-            candidates = (await this.context.manager.executeFlow(
-                this.context.lookupTool!,
-                'lookupCompany',
-                { query: cleanLinkName(this.selectedCustomerLink) }
-            )) ?? [];
-        } catch (error) {
-            console.warn('[CRM] Company lookup failed', error);
-        } finally {
-            notice.hide();
-        }
+        // ---- Recherche par nom : champ éditable + bouton ----
+        const searchRow = contentEl.createDiv({ cls: 'crm-quote-client-search' });
+        searchRow.createEl('label', {
+            text: t('quoteModal.clientName'),
+            cls: 'crm-quote-client-search-label'
+        });
+        const nameInput = searchRow.createEl('input', {
+            type: 'text',
+            cls: 'crm-quote-client-search-input'
+        });
+        nameInput.value = cleanLinkName(this.selectedCustomerLink);
+        nameInput.placeholder = t('quoteModal.clientNamePlaceholder');
+        const searchBtn = searchRow.createEl('button', {
+            text: t('quoteModal.searchAgain'),
+            cls: 'crm-quote-btn-secondary'
+        });
 
         // Champs éditables (pré-remplis par la sélection d'un candidat)
         const form = contentEl.createDiv({ cls: 'crm-quote-client-form' });
@@ -406,11 +409,20 @@ export class QuoteModal extends Modal {
             this.customerData = data;
         };
 
-        // Candidats de la recherche : un clic pré-remplit les champs
-        if (candidates.length > 0) {
-            const list = contentEl.createDiv({ cls: 'crm-quote-candidates' });
+        // ---- Candidats de la recherche : un clic pré-remplit les champs ----
+        const candidatesEl = contentEl.createDiv({ cls: 'crm-quote-candidates' });
+
+        const renderCandidates = (candidates: any[]) => {
+            candidatesEl.empty();
+            if (!candidates || candidates.length === 0) {
+                candidatesEl.createEl('p', {
+                    text: t('quoteModal.noCandidates'),
+                    cls: 'crm-quote-warning'
+                });
+                return;
+            }
             for (const candidate of candidates.slice(0, 8)) {
-                const item = list.createDiv({ cls: 'crm-quote-candidate' });
+                const item = candidatesEl.createDiv({ cls: 'crm-quote-candidate' });
                 item.createDiv({
                     text: candidate.name,
                     cls: 'crm-quote-candidate-name'
@@ -420,7 +432,7 @@ export class QuoteModal extends Modal {
                     cls: 'crm-quote-candidate-detail'
                 });
                 item.addEventListener('click', () => {
-                    list.querySelectorAll('.crm-quote-candidate').forEach(el =>
+                    candidatesEl.querySelectorAll('.crm-quote-candidate').forEach(el =>
                         el.removeClass('is-selected'));
                     item.addClass('is-selected');
                     for (const input of Array.from(form.querySelectorAll('input[data-key]'))) {
@@ -432,12 +444,44 @@ export class QuoteModal extends Modal {
                     collectForm();
                 });
             }
-        } else {
-            contentEl.createEl('p', {
-                text: t('quoteModal.noCandidates'),
-                cls: 'crm-quote-warning'
-            });
-        }
+        };
+
+        // Recherche : bouton immédiat, frappe avec anti-rebond (500 ms)
+        let searchTimer: number | null = null;
+        const runSearch = async () => {
+            const query = nameInput.value.trim();
+            if (!query) {
+                renderCandidates([]);
+                return;
+            }
+            searchBtn.disabled = true;
+            searchBtn.setText(t('quoteModal.clientSearching'));
+            try {
+                const results = (await this.context.manager.executeFlow(
+                    this.context.lookupTool!,
+                    'lookupCompany',
+                    { query }
+                )) ?? [];
+                renderCandidates(results);
+            } catch (error) {
+                console.warn('[CRM] Company lookup failed', error);
+                renderCandidates([]);
+            } finally {
+                searchBtn.disabled = false;
+                searchBtn.setText(t('quoteModal.searchAgain'));
+            }
+        };
+
+        searchBtn.addEventListener('click', runSearch);
+        nameInput.addEventListener('input', () => {
+            if (searchTimer !== null) {
+                window.clearTimeout(searchTimer);
+            }
+            searchTimer = window.setTimeout(runSearch, 500);
+        });
+
+        // Première recherche automatique avec le nom de l'institution
+        await runSearch();
 
         // Actions
         const actions = contentEl.createDiv({ cls: 'crm-quote-actions' });

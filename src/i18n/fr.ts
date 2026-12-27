@@ -164,6 +164,9 @@ export const FR: Record<string, string> = {
   // Validation SIRET / adresse du client
   'quoteModal.clientTitle': 'Informations du client',
   'quoteModal.clientIntro': "Cette institution n'a pas de SIRET. Recherchons-le dans la base des entreprises avant de générer le devis.",
+  'quoteModal.clientName': "Nom de l'institution",
+  'quoteModal.clientNamePlaceholder': 'Tapez le nom pour affiner la recherche...',
+  'quoteModal.searchAgain': 'Rechercher',
   'quoteModal.clientSearching': 'Recherche de l\'établissement...',
   'quoteModal.siret': 'SIRET',
   'quoteModal.address': 'Adresse',

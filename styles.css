@@ -4608,6 +4608,29 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
     color: var(--text-muted);
 }
 
+.crm-quote-client-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.crm-quote-client-search-label {
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.crm-quote-client-search-input {
+    flex: 1;
+    min-width: 220px;
+}
+
+.crm-quote-client-search button:disabled {
+    opacity: 0.6;
+}
+
 .crm-quote-client-form {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
