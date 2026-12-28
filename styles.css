@@ -4560,7 +4560,7 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
     border: 1px solid var(--background-modifier-border);
     border-radius: 8px;
     background: var(--background-secondary);
-    max-width: 360px;
+    max-width: 440px;
     margin-left: auto;
     box-sizing: border-box;
 }
