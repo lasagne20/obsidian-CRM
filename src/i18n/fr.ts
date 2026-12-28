@@ -139,7 +139,7 @@ export const FR: Record<string, string> = {
   'quoteModal.colQty': 'Qté',
   'quoteModal.colUnit': 'Unité',
   'quoteModal.colUnitPlaceholder': 'jour, km...',
-  'quoteModal.colPrice': 'Prix unitaire HT (€)',
+  'quoteModal.colPrice': 'Prix HT (€)',
   'quoteModal.colVat': 'TVA %',
   'quoteModal.colTotal': 'Total HT',
   'quoteModal.lineDescription': 'Description de la ligne',

@@ -255,7 +255,7 @@ export class QuoteModal extends Modal {
             });
 
             // Sous-description de la ligne (affichée sous la ligne dans
-            // le devis) : rangée pleine largeur sous la ligne
+            // le devis) : rangée pleine largeur, hauteur auto-ajustée
             const descRow = table.createDiv({ cls: 'crm-quote-row crm-quote-row-sub' });
             const desc = descRow.createEl('textarea', {
                 cls: 'crm-quote-cell-description'
@@ -263,6 +263,12 @@ export class QuoteModal extends Modal {
             desc.value = line.description ?? '';
             desc.placeholder = t('quoteModal.lineDescriptionDetail');
             desc.rows = 1;
+            const autoGrow = () => {
+                desc.style.height = 'auto';
+                desc.style.height = `${desc.scrollHeight}px`;
+            };
+            autoGrow();
+            desc.addEventListener('input', autoGrow);
             desc.addEventListener('change', () => {
                 this.lines[index].description = desc.value || undefined;
             });
