@@ -150,7 +150,7 @@ export class QuoteModal extends Modal {
         }
 
         if (this.context.templates.length > 0) {
-            const headTemplate = head.createDiv({ cls: 'crm-quote-head-field' });
+            const headTemplate = head.createDiv({ cls: 'crm-quote-head-field crm-quote-head-template' });
             headTemplate.createEl('span', {
                 text: t('quoteModal.template'),
                 cls: 'crm-quote-head-label'

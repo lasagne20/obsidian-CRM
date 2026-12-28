@@ -4378,7 +4378,7 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
    Modal "Générer devis" (intégrations invoicing)
    ============================================================ */
 .crm-quote-modal {
-    width: min(92vw, 980px);
+    width: min(94vw, 1100px);
 }
 
 .crm-quote-modal .modal-content {
@@ -4436,6 +4436,17 @@ body.crm-folder-note-hidden .tree-item.nav-file .tree-item-self.is-folder-note {
 .crm-quote-head-field select {
     flex: 1;
     min-width: 140px;
+}
+
+/* Template : noms longs -> champ prioritaire dans l'en-tête */
+.crm-quote-head-template {
+    flex: 2.2;
+    min-width: 380px;
+}
+
+.crm-quote-head-template select {
+    min-width: 260px;
+    width: 100%;
 }
 
 .crm-quote-warning {
