@@ -5,6 +5,12 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.8] - 2026-12-27
+
+### 🐛 Fixed
+- **Agenda / Kanban** : décodage des wikilinks dans les titres et sous-titres (`[[Fiche.md|Alias]]` affiche l'alias au lieu du lien brut) — mise à jour de la dépendance `markdown-crm`.
+- **Lint CSS (store)** : le commentaire d'en-tête de la section Agenda avait perdu sa ligne d'ouverture `/*` (styles.css:4040) : tout le bloc était parsé comme du CSS invalide et bloquait la validation de mise en production.
+
 ## [1.1.7] - 2026-12-22
 
 ### ✨ Added
