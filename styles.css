@@ -1169,6 +1169,49 @@ button.mod-cta:active {
   width: 36px;
 }
 
+/* ---- Boutons par entrée (entryButtons des ObjectProperty) ---- */
+.metadata-object-entry-buttons {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.metadata-object-entry-button {
+  background: var(--interactive-normal);
+  color: var(--text-normal);
+  height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85em;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.metadata-object-entry-button:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
+
+/* Mode object (une rangée par entrée) : à côté du bouton supprimer */
+.metadata-object-row .metadata-object-entry-buttons {
+  position: absolute;
+  top: 0;
+  right: 56px;
+  z-index: 2;
+}
+
+/* Mode table : colonne dédiée avant la suppression */
+.metadata-object-table td.metadata-object-entry-buttons {
+  border: none !important;
+  background: transparent !important;
+  padding: 4px !important;
+  white-space: nowrap;
+}
+
 /* Remove border for delete button cell */
 .metadata-object-table td.metadata-object-delete-cell {
   border: none !important;

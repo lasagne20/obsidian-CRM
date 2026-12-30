@@ -66,9 +66,13 @@ export class QuoteModal extends Modal {
         this.modalEl.addClass('crm-quote-modal');
 
         // Résolution du client : la propriété peut être un chemin imbriqué
-        // (ex: financeurs.financeur -> un ou plusieurs financeurs)
+        // (ex: financeurs.financeur -> un ou plusieurs financeurs), ou un
+        // lien direct déjà résolu (bouton par entrée : {entry.financeur})
         const customerProperty = this.context.params.with?.customer;
-        if (customerProperty && this.context.params.instance?.getPropertyValue) {
+        if (customerProperty && typeof customerProperty === 'string' && customerProperty.includes('[[')) {
+            this.customerCandidates = [customerProperty];
+            this.selectedCustomerLink = customerProperty;
+        } else if (customerProperty && this.context.params.instance?.getPropertyValue) {
             const raw = await this.context.params.instance.getPropertyValue(customerProperty);
             if (Array.isArray(raw)) {
                 this.customerCandidates = raw
