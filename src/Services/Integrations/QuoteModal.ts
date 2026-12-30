@@ -84,6 +84,10 @@ export class QuoteModal extends Modal {
             this.selectedCustomerLink = this.customerCandidates[0] || '';
         }
 
+        // Emails par défaut : contacts de l'entrée du client sélectionné
+        // (with.emails du process, ex: financeurs.contacts)
+        await this.resolveContactEmails();
+
         // Validation du client AVANT tout le reste : si le SIRET manque,
         // l'écran de recherche s'ouvre en premier, l'éditeur de lignes
         // n'apparaît qu'après ("Continuer" ou "Confirmer").
@@ -106,6 +110,55 @@ export class QuoteModal extends Modal {
         return this.selectedCustomerLink
             ? { customerLink: this.selectedCustomerLink }
             : {};
+    }
+
+    /**
+     * Pré-remplit les adresses email depuis les contacts de l'entrée
+     * du client sélectionné. Déclaré dans le process :
+     *   with:
+     *     customer: financeurs.financeur
+     *     emails: financeurs.contacts
+     * Les fiches des contacts sont lues (email), dédoublonnées ; le
+     * champ reste éditable dans l'écran de validation.
+     */
+    private async resolveContactEmails(): Promise<void> {
+        const emailsPath = this.context.params.with?.emails;
+        const customerProperty = this.context.params.with?.customer;
+        if (!emailsPath || !customerProperty || !this.selectedCustomerLink ||
+            !this.context.adapterApp || !this.context.params.instance?.getPropertyValue) {
+            return;
+        }
+
+        // "financeurs.contacts" -> conteneur "financeurs", champ "contacts"
+        const [containerProp, contactsField] = String(emailsPath).split('.');
+        // "financeurs.financeur" -> champ de comparaison "financeur"
+        const matchField = String(customerProperty).split('.')[1];
+        if (!containerProp || !contactsField || !matchField) { return; }
+
+        const entries = await this.context.params.instance.getPropertyValue(containerProp);
+        if (!Array.isArray(entries)) { return; }
+
+        const entry = entries.find((e: any) =>
+            e?.[matchField] === this.selectedCustomerLink);
+        const contacts = entry?.[contactsField];
+        if (!Array.isArray(contacts)) { return; }
+
+        const emails: string[] = [];
+        for (const link of contacts) {
+            if (!link) { continue; }
+            try {
+                const data = await resolveCustomerData(
+                    this.context.adapterApp, String(link));
+                if (data?.email && !emails.includes(data.email)) {
+                    emails.push(data.email);
+                }
+            } catch {
+                // Fiche contact illisible : ignorée
+            }
+        }
+        if (emails.length > 0) {
+            this.emails = emails.join(', ');
+        }
     }
 
     // ------------------------------------------------------------------
@@ -144,12 +197,14 @@ export class QuoteModal extends Modal {
                     attr: { value: link }
                 });
             }
-            select.addEventListener('change', () => {
+            select.addEventListener('change', async () => {
                 this.selectedCustomerLink = select.value;
                 // Le client change : ses données (SIRET) doivent être
-                // revalidées à l'aperçu
+                // revalidées à l'aperçu, et ses contacts re-pré-remplis
                 this.customerData = null;
                 this.clientValidated = false;
+                this.emails = '';
+                await this.resolveContactEmails();
             });
         }
 
