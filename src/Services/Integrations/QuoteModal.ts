@@ -73,14 +73,7 @@ export class QuoteModal extends Modal {
             this.customerCandidates = [customerProperty];
             this.selectedCustomerLink = customerProperty;
         } else if (customerProperty && this.context.params.instance?.getPropertyValue) {
-            const raw = await this.context.params.instance.getPropertyValue(customerProperty);
-            if (Array.isArray(raw)) {
-                this.customerCandidates = raw
-                    .filter((v: any) => v !== null && v !== undefined && v !== '')
-                    .map((v: any) => String(v));
-            } else if (raw) {
-                this.customerCandidates = [String(raw)];
-            }
+            this.customerCandidates = await this.resolveCustomerCandidates(customerProperty);
             this.selectedCustomerLink = this.customerCandidates[0] || '';
         }
 
@@ -110,6 +103,44 @@ export class QuoteModal extends Modal {
         return this.selectedCustomerLink
             ? { customerLink: this.selectedCustomerLink }
             : {};
+    }
+
+    /**
+     * Candidats clients depuis le chemin de propriété du process
+     * (ex: financeurs.financeur). Le conteneur est lu en direct puis
+     * le champ extrait de chaque entrée : PropertyNavigator renvoie
+     * undefined pour un chemin simple quand PLUSIEURS entrées
+     * existent (réservé au filter() explicite).
+     */
+    private async resolveCustomerCandidates(customerProperty: string): Promise<string[]> {
+        const instance = this.context.params.instance!;
+        const dot = customerProperty.indexOf('.');
+
+        if (dot === -1) {
+            const raw = await instance.getPropertyValue(customerProperty);
+            if (Array.isArray(raw)) {
+                return raw
+                    .filter((v: any) => v !== null && v !== undefined && v !== '')
+                    .map((v: any) => String(v));
+            }
+            return raw ? [String(raw)] : [];
+        }
+
+        // Un seul niveau d'imbrication : "conteneur.champ"
+        const container = customerProperty.slice(0, dot);
+        const field = customerProperty.slice(dot + 1);
+        const entries = await instance.getPropertyValue(container);
+        if (!Array.isArray(entries)) {
+            return entries ? [String(entries)] : [];
+        }
+        const values: string[] = [];
+        for (const entry of entries) {
+            if (entry && typeof entry === 'object' && entry[field] !== null
+                && entry[field] !== undefined && entry[field] !== '') {
+                values.push(String(entry[field]));
+            }
+        }
+        return values;
     }
 
     /**

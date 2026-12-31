@@ -1176,6 +1176,14 @@ button.mod-cta:active {
   align-items: center;
 }
 
+/* Boutons d'en-tête (headerButtons) : juste après le "+" */
+.metadata-object-header-buttons {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: 8px;
+}
+
 .metadata-object-entry-button {
   background: var(--interactive-normal);
   color: var(--text-normal);
