@@ -160,8 +160,17 @@ If your plugin does not need CSS, delete this file.
     text-align: center; /* Centre le texte à l'intérieur des éléments */
 }
 
-/* Style pour les boutons dans les displays */
-button.mod-cta {
+/* Style pour les boutons dans les displays.
+   SCOPÉ aux conteneurs du plugin : un sélecteur `button.mod-cta` global
+   redéfinissait TOUS les boutons CTA de l'app (modales cœur, réglages,
+   autres plugins) — exactement ce que la validation du store communautaire
+   signale. Les seuls endroits où nos boutons mod-cta sont rendus : la
+   fiche (crm-custom-display), les blocs crm-display, la modal devis et
+   la modal prompt. */
+.crm-custom-display button.mod-cta,
+.block-language-crm-display button.mod-cta,
+.crm-quote-modal button.mod-cta,
+.crm-prompt-buttons button.mod-cta {
     padding: 8px 16px;
     border: 1px solid var(--background-modifier-border);
     background: var(--interactive-accent);
@@ -176,12 +185,18 @@ button.mod-cta {
     min-width: auto;
 }
 
-button.mod-cta:hover {
+.crm-custom-display button.mod-cta:hover,
+.block-language-crm-display button.mod-cta:hover,
+.crm-quote-modal button.mod-cta:hover,
+.crm-prompt-buttons button.mod-cta:hover {
     background: var(--interactive-accent-hover);
     transform: scale(1.05);
 }
 
-button.mod-cta:active {
+.crm-custom-display button.mod-cta:active,
+.block-language-crm-display button.mod-cta:active,
+.crm-quote-modal button.mod-cta:active,
+.crm-prompt-buttons button.mod-cta:active {
     transform: scale(0.98);
 }
 
