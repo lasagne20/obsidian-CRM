@@ -424,6 +424,21 @@ export default class CRM extends Plugin {
             if (typeof handleExternalRename === 'function') {
               handleExternalRename.call(this.vault, oldPath, this.obsidianApp.toIFile(file));
             }
+
+            // Obsidian updates body links and simple frontmatter
+            // properties itself, but NOT the wikilinks nested inside
+            // ObjectProperty values (clients: [{client: "[[Old]]"}]):
+            // the library rewrites them across the vault (full, partial
+            // and name-only paths). Fire-and-forget: the debounced
+            // display refresh picks the rewritten frontmatter up.
+            const updateLinks = (this.vault as any).updateLinksOnRename;
+            if (typeof updateLinks === 'function') {
+              Promise.resolve(
+                updateLinks.call(this.vault, oldPath, file.path)
+              ).catch((error) => {
+                console.error(`Link update after rename of ${oldPath} failed:`, error);
+              });
+            }
           }
         })
       );
