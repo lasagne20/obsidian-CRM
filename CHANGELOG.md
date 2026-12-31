@@ -5,6 +5,27 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-31
+
+### ✨ Added
+- **Génération de devis (IpaidThat)** : flux complet piloté par la config — écran de validation du client avec SIRET et **recherche live au registre des sociétés** (api.gouv.fr), éditeur de lignes (descriptions auto-extensibles, quantité, unité, TVA), **remise globale éditable** (libellé + pourcentage ou montant, totaux HT/TVA/TTC recalculés en direct), aperçu, puis **write-back à la validation uniquement** : montants définitifs écrits dans les entrées de la fiche (financeur sélectionné, premier partenariat vide pour un co-financement) et règles scalaires (ex : état → « Devis envoyé »).
+- **Boutons de process sur les ObjectProperty** : `entryButtons` (un bouton par rangée, l'entrée cliquée expose `{entry.champ}` au process) et `headerButtons` (bouton global dans l'en-tête, juste après le « + »).
+- **Emails des contacts pré-remplis** dans le devis (fiches Personne liées au financeur sélectionné).
+- **Liens résistants aux renommages** : quand une fiche est renommée, tous les wikilinks qui pointent vers elle sont réécrits dans tout le vault — y compris ceux imbriqués dans les entrées d'ObjectProperty (clients, financeurs, postes...) qu'Obsidian ne met pas à jour. Chemins complets, partiels et nom seul ; alias préservé.
+- **Sélection du profil de facturation** dans les réglages (profils d'expédition de l'outil de facturation).
+- **Documentation** : README (bloc Intégrations, usages réseau à jour), User-Guide (flux devis, résolution des positions sur les cartes, boutons, liens), référence `IntegrationAction` et déclencheur `onButton` dans la doc de la lib.
+
+### 🐛 Fixed
+- **Marqueurs de carte** : la position se résout d'abord par la chaîne de Lieux hors-ligne (fichier léger, remontée `.parent`) ; le géocoding de l'adresse n'intervient qu'en dernier recours et ses résultats sont **mis en cache pour la session** (plus d'appels Nominatim répétés à chaque rendu). Corrige les marqueurs projetés sur le centroïde du département quand le client n'est pas une commune (ex : institution rattachée à une communauté de communes).
+- **Création** : les suggestions « Créer : » sont dédupliquées contre **tous** les fichiers du vault — une fiche existante exclue du picker par ses conditions ne réapparaît plus en proposition, terminant les fiches doublons au nom identique.
+- **Fusion d'une entrée data** : le prompt de renommage propose le **nom actuel de la fiche** (OK tel quel = garder le nom) au lieu du nom de la donnée.
+- **Modal devis** : résolution du client multi-financeurs (conteneur + champ) ; visibilité des descriptions et de la boîte des totaux ; champ template élargi.
+- **Styles** : les règles `button.mod-cta` sont scopées aux conteneurs du plugin — le plugin ne re-style plus tous les boutons CTA de l'application (modales cœur, réglages, autres plugins).
+
+### 🔄 Changed
+- Lib `markdown-crm` embarquée mise à jour : entryButtons/headerButtons, writeBack (montants + scalaire, `firstEmpty`, arithmétique inline dans les placeholders), recherche d'entreprise live, remise globale et descriptions de ligne dans `generateQuote`, `updateLinksOnRename`, ordre des fallbacks de position + cache de géocoding, dédoublonnage des suggestions de création.
+- Le tag de release reste strictement égal à la version du manifest (sans préfixe « v ») ; `scripts/create_release.mjs` (fallback Node) remplace le script Python pour la création de la release GitHub.
+
 ## [1.1.8] - 2026-12-27
 
 ### 🐛 Fixed
