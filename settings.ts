@@ -505,11 +505,13 @@ export class CRMSettingTab extends PluginSettingTab {
       }
       if (!config) { continue; }
 
-      const toolHeading = container.createEl("h3", { cls: "crm-integrations-tool" });
-      toolHeading.setText(`${config.name} (${config.type})`);
-      if (config.enabled === false) {
-        toolHeading.append(` — ${t("settings.integrationsDisabled")}`);
-      }
+      new Setting(container)
+        .setName(
+          config.enabled === false
+            ? `${config.name} (${config.type}) — ${t("settings.integrationsDisabled")}`
+            : `${config.name} (${config.type})`
+        )
+        .setHeading();
 
       for (const [key, decl] of Object.entries<any>(config.settings || {})) {
         const settingKey = `integrations.${config.name}.${key}`;

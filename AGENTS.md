@@ -51,6 +51,13 @@ Entry point `main.ts` (class `CRM extends Plugin`), settings in `settings.ts`, O
 - `data.json` (vault runtime settings) is gitignored — never commit.
 - Verify built output with accent-free markers when grepping `main.js` (esbuild escapes `é` as `\xE9`).
 
+## Lint (community review gate)
+
+- `npm run lint` runs the exact Obsidian community scanner config: `scripts/lint/` holds its own toolchain (ESLint 9 + typescript-eslint 8 + eslint-plugin-obsidianmd, mirroring the scanner's newest layer — errors are submission blockers, everything else is advisory warnings). It needs Node >= 20.19; `scripts/lint/run.mjs` picks one automatically.
+- `npm install` in `scripts/lint/` after a fresh clone (root deps untouched).
+- Run it before every release. `scripts/create_release.mjs` enforces it: lint errors abort the release, warnings are printed but do not block.
+- The old `.eslintrc` at the root is the legacy config (editor tooling only); the release gate and review parity come from `scripts/lint/eslint.config.mjs` alone.
+
 ## Release
 
 Version bump + changelog + tag + GitHub release: follow the `release` skill (`.vibe/skills/release`), assets from `release/`. BRAT users update from the GitHub releases.

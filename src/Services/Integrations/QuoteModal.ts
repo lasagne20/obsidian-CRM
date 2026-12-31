@@ -354,8 +354,10 @@ export class QuoteModal extends Modal {
             desc.placeholder = t('quoteModal.lineDescriptionDetail');
             desc.rows = 1;
             const autoGrow = () => {
-                desc.style.height = 'auto';
-                desc.style.height = `${desc.scrollHeight}px`;
+                // Clear the inline height first so scrollHeight measures the
+                // natural content height, then set the computed height.
+                desc.setCssProps({ height: '' });
+                desc.setCssProps({ height: `${desc.scrollHeight}px` });
             };
             autoGrow();
             desc.addEventListener('input', autoGrow);

@@ -1,0 +1,12 @@
+{
+  "name": "obsidian-crm-lint",
+  "private": true,
+  "description": "Isolated lint toolchain mirroring the Obsidian community review (ESLint 9 + typescript-eslint 8 + eslint-plugin-obsidianmd). Kept separate so the plugin build/test deps stay untouched.",
+  "type": "module",
+  "dependencies": {
+    "eslint": "^9",
+    "typescript": "^5",
+    "typescript-eslint": "^8",
+    "eslint-plugin-obsidianmd": "^0.6.0"
+  }
+}

@@ -13,7 +13,8 @@
     "test:coverage": "jest --coverage",
     "test:properties": "jest --testMatch=\"**/__tests__/Properties/*.test.ts\"",
     "test:single": "jest --maxWorkers=1",
-    "test:fast": "jest --maxWorkers=50% --cache --silent"
+    "test:fast": "jest --maxWorkers=50% --cache --silent",
+    "lint": "node scripts/lint/run.mjs"
   },
   "keywords": [],
   "author": "",

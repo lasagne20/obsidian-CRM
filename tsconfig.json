@@ -24,7 +24,8 @@
   },
   "include": [
     "src/**/*",
-    "main.ts"
+    "main.ts",
+    "settings.ts"
   ],
   "exclude": [
     "node_modules/**/*",
