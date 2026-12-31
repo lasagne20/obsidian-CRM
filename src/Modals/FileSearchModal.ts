@@ -427,8 +427,14 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         // If there are data items, add them with "Create:" prefix
         // For classes with data, ONLY allow creation from data
         if (this.dataItems && this.dataItems.length > 0) {
-            // Get existing file names (with .md) for comparison
-            const existingNames = new Set(files.map(f => f.name));
+            // Dedup "Create:" suggestions against ALL vault files, not
+            // the filtered list: an existing fiche excluded by the
+            // class/optional filter must not resurface as a creation
+            // suggestion — creating it produces a same-name duplicate
+            // fiche (ambiguous wikilinks, doubles in every picker).
+            const existingNames = new Set(
+                this.app.vault.getMarkdownFiles().map(f => f.name)
+            );
             
             for (const dataItem of this.dataItems) {
                 const itemName = dataItem.nom || dataItem.name || dataItem.title || 'Unknown';
@@ -494,8 +500,14 @@ export class FileSearchModal extends FuzzySuggestModal<TFile | string> {
         // If there are data items, add them with "Create:" prefix
         // For classes with data, ONLY allow creation from data
         if (this.dataItems && this.dataItems.length > 0) {
-            // Get existing file names (with .md) for comparison
-            const existingNames = new Set(files.map(f => f.name));
+            // Dedup "Create:" suggestions against ALL vault files, not
+            // the filtered list: an existing fiche excluded by the
+            // class/optional filter must not resurface as a creation
+            // suggestion — creating it produces a same-name duplicate
+            // fiche (ambiguous wikilinks, doubles in every picker).
+            const existingNames = new Set(
+                this.app.vault.getMarkdownFiles().map(f => f.name)
+            );
             
             for (const dataItem of this.dataItems) {
                 const itemName = dataItem.nom || dataItem.name || dataItem.title || 'Unknown';
