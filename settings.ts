@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import CRM from "./main";
 import { t, setLanguage, LanguageSetting } from "src/i18n";
 
@@ -457,5 +457,143 @@ export class CRMSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           });
       });
+
+    // ============ Integrations (invoicing tools, LLMs...) ============
+    // Chaque outil est un YAML dans <configPath>/Integrations : les
+    // champs ci-dessous sont générés depuis sa déclaration "settings".
+    new Setting(containerEl).setName(t("settings.integrationsSection")).setHeading();
+
+    const integrationsContainer = containerEl.createDiv({ cls: "crm-integrations-settings" });
+    this.renderIntegrationSettings(integrationsContainer);
+  }
+
+  /**
+   * Rend les settings déclarés par chaque intégration trouvée dans le
+   * vault (chargement asynchrone : la section se remplit quand la
+   * config est lue).
+   */
+  private async renderIntegrationSettings(container: HTMLElement): Promise<void> {
+    const loader = this.plugin.integrationLoader;
+    if (!loader) {
+      container.createEl("p", { text: t("settings.integrationsNoVault") });
+      return;
+    }
+
+    let names: string[] = [];
+    try {
+      names = await loader.listNames();
+    } catch (error) {
+      console.warn("[CRM] Integrations listing failed", error);
+    }
+
+    if (names.length === 0) {
+      container.createEl("p", { text: t("settings.integrationsEmpty") });
+      return;
+    }
+
+    for (const name of names) {
+      let config: any = null;
+      try {
+        config = await loader.load(name);
+      } catch (error) {
+        console.warn(`[CRM] Integration config error: ${name}`, error);
+        container.createEl("p", {
+          text: `${name} — ${t("settings.integrationsInvalid")}`,
+          cls: "crm-integrations-error"
+        });
+        continue;
+      }
+      if (!config) { continue; }
+
+      const toolHeading = container.createEl("h3", { cls: "crm-integrations-tool" });
+      toolHeading.setText(`${config.name} (${config.type})`);
+      if (config.enabled === false) {
+        toolHeading.append(` — ${t("settings.integrationsDisabled")}`);
+      }
+
+      for (const [key, decl] of Object.entries<any>(config.settings || {})) {
+        const settingKey = `integrations.${config.name}.${key}`;
+        const desc = decl.help
+          ? `${decl.label}${decl.required ? " *" : ""} — ${decl.help}`
+          : `${decl.label}${decl.required ? " *" : ""}`;
+
+        new Setting(container)
+          .setName(decl.label || key)
+          .setDesc(desc)
+          .addText((text) => {
+            const input = text.inputEl;
+            input.type = decl.type === "secret" ? "password" : "text";
+            text
+              .setPlaceholder(decl.default !== undefined ? String(decl.default) : "")
+              .setValue((this.plugin.settings as any)[settingKey] ?? "")
+              .onChange(async (value) => {
+                (this.plugin.settings as any)[settingKey] = value === "" ? undefined : value;
+                await this.plugin.saveSettings();
+              });
+          });
+      }
+
+      // Outil invoicing : charger les profils de facturation depuis
+      // l'API (remplace la saisie manuelle de l'ID par un choix)
+      if (config.type === "invoicing") {
+        new Setting(container)
+          .setName(t("settings.integrationsLoadSenders.name"))
+          .setDesc(t("settings.integrationsLoadSenders.desc"))
+          .addButton((button) => {
+            button.setButtonText(t("settings.integrationsLoadSenders.button")).onClick(async () => {
+              button.setDisabled(true);
+              try {
+                const result =
+                  (await this.plugin.integrationManager?.executeFlow(
+                    config.name,
+                    "listSenders",
+                    {}
+                  )) ?? [];
+
+                // L'API peut renvoyer un tableau direct ou un objet
+                // paginé {count, next, previous, results}
+                const senders: any[] = Array.isArray(result)
+                  ? result
+                  : Array.isArray(result?.results)
+                    ? result.results
+                    : [];
+
+                if (senders.length === 0) {
+                  new Notice(t("settings.integrationsSendersEmpty"));
+                  return;
+                }
+
+                const settingKey = `integrations.${config.name}.senderId`;
+                new Setting(container)
+                  .setName(t("settings.integrationsSenderPick.name"))
+                  .addDropdown((dropdown) => {
+                    dropdown.addOption("", "—");
+                    for (const sender of senders) {
+                      const id = String(sender.id);
+                      dropdown.addOption(
+                        id,
+                        `${sender.profile_name ?? sender.name ?? id} (ID: ${id})`
+                      );
+                    }
+                    dropdown
+                      .setValue(String((this.plugin.settings as any)[settingKey] ?? ""))
+                      .onChange(async (value) => {
+                        (this.plugin.settings as any)[settingKey] = value === "" ? undefined : value;
+                        await this.plugin.saveSettings();
+                        new Notice(t("settings.integrationsSenderPick.saved"));
+                      });
+                  });
+              } catch (error) {
+                console.error("[CRM] listSenders failed", error);
+                new Notice(
+                  `${t("quoteModal.error")} : ${error instanceof Error ? error.message : error}`
+                );
+              } finally {
+                button.setDisabled(false);
+              }
+            });
+          });
+      }
+    }
   }
 }

@@ -216,6 +216,76 @@ describe('FileSearchModal', () => {
     });
   });
 
+  describe('Create suggestions dedup (pas de doublons de fiches)', () => {
+    it("PLANTE : fiche existante exclue par l'optionalFilter -> PAS de suggestion Créer pour la même entrée data", async () => {
+      // Scénario réel : « CA du Niortais » existe déjà, mais le picker
+      // (conditions $entry/directLink) l'exclut de sa liste filtrée. La
+      // dédup des suggestions Créer se faisait sur la liste FILTRÉE :
+      // l'entrée data ressortait en « Créer : CA du Niortais » et créer
+      // donnait une fiche doublon au nom identique.
+      const existingFile = createMockFile('CA du Niortais.md');
+      mockApp.vault.getMarkdownFiles.mockReturnValue([existingFile]);
+      mockApp.metadataCache.getFileCache.mockImplementation((f: any) =>
+        f.name === 'CA du Niortais.md'
+          ? { frontmatter: { Classe: 'Institution' } }
+          : null
+      );
+      mockVault.getFromFile.mockResolvedValue({
+        getName: () => 'CA du Niortais',
+        getClassName: () => 'Institution',
+      });
+
+      const modal = new FileSearchModal(mockApp, mockVault, mockOnChoose, ['Institution'], {
+        dataItems: [{ nom: 'CA du Niortais', _className: 'Institution' }],
+        // La fiche existante est exclue du picker par les conditions
+        optionalFilter: jest.fn(async () => false),
+      });
+
+      const items = await modal.getItemsAsync(true);
+
+      const createSuggestions = items.filter(
+        (i) => typeof i === 'string' && i.toLowerCase().includes('ca du niortais')
+      );
+      expect(createSuggestions).toEqual([]);
+    });
+
+    it("PLANTE : fiche existante exclue par le filtre de classe -> PAS de suggestion Créer pour la même entrée data", async () => {
+      // La fiche existe (classe Ecole) mais le picker ne liste que
+      // Institution : l'entrée data de même nom ne doit pas ressortir
+      // en « Créer » pour autant.
+      const existingFile = createMockFile('Ecole primaire Le Bourg.md');
+      mockApp.vault.getMarkdownFiles.mockReturnValue([existingFile]);
+      mockApp.metadataCache.getFileCache.mockReturnValue({
+        frontmatter: { Classe: 'Ecole' },
+      });
+
+      const modal = new FileSearchModal(mockApp, mockVault, mockOnChoose, ['Institution'], {
+        dataItems: [{ nom: 'Ecole primaire Le Bourg', _className: 'Ecole' }],
+      });
+
+      const items = await modal.getItemsAsync(true);
+
+      const createSuggestions = items.filter(
+        (i) => typeof i === 'string' && i.includes('Ecole primaire Le Bourg')
+      );
+      expect(createSuggestions).toEqual([]);
+    });
+
+    it('entrée data SANS fiche existante -> suggestion Créer toujours proposée', async () => {
+      mockApp.vault.getMarkdownFiles.mockReturnValue([]);
+
+      const modal = new FileSearchModal(mockApp, mockVault, mockOnChoose, ['Institution'], {
+        dataItems: [{ nom: 'Nouvelle Entrepot', _className: 'Institution' }],
+      });
+
+      const items = await modal.getItemsAsync(true);
+
+      expect(
+        items.some((i) => typeof i === 'string' && i.includes('Nouvelle Entrepot'))
+      ).toBe(true);
+    });
+  });
+
   describe('Search functionality improvements', () => {
     it('should always return Create option for any query', () => {
       mockApp.vault.getMarkdownFiles.mockReturnValue([]);

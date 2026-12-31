@@ -44,7 +44,14 @@ A full walkthrough of the plugin: class configuration, records, timelines, data 
 - **Agenda** — multi-view calendar (month/week/list) of dated records or object-property entries, event colors from select options
 - **Kanban** — drag & drop pipeline boards: columns by state (following the source filter) or by date ranges, cards sorted by date
 - **Timeline journals** — merge contact history from the record and its related contacts, with write-back
+- **Process buttons** — object lists carry global header buttons (next to `+`) and per-row buttons that launch configured processes with the row as context
 - **Processes** — automated actions on create/update (auto-typing, renaming, class switching)
+- **Rename-safe links** — when a file is renamed, wikilinks inside object entries (clients, funders, contact posts...) are rewritten automatically, including partial and name-only links
+
+### 🔌 Integrations (YAML-declared, opt-in)
+- **Invoicing — IpaidThat** — generate a quote from a record: customer validated against the French companies registry (SIRET), line editor with per-line descriptions and an editable global discount, live preview, and **write-back** of the validated amounts and record state into the frontmatter
+- **Company registry lookup** — live search of the French companies registry (api.gouv.fr) to pick and validate the customer
+- **Contact emails** — quote emails prefilled from the linked contact records
 
 ### 🔍 Search & Navigation
 - **Smart search modal** — multi-field suggestions across all classes
@@ -132,11 +139,14 @@ The plugin runs on desktop only. Optional integrations rely on Node.js and local
 
 ## 🌐 Network usage
 
-The plugin is offline-first: your records live entirely in your vault. Three optional features make network or local-server calls, all opt-in and user-configured:
+The plugin is offline-first: your records live entirely in your vault. Optional features make network or local-server calls, all opt-in and user-configured:
 
 - **AI assistance (Ollama)** — calls the Ollama API at the URL you configure (local by default). Nothing is sent anywhere else.
 - **Web search (AI chat)** — the AI chat view can query DuckDuckGo when you ask it to search.
 - **Thunderbird bridge** — an optional local HTTP server (localhost only) that the bundled Thunderbird extension calls to send emails.
+- **Address geocoding (Nominatim)** — only when a map cannot locate a record from its linked places; the address is geocoded online as a last resort and results are cached for the session.
+- **Company registry (api.gouv.fr)** — looked up when you search a company in the quote flow's SIRET validation screen.
+- **Invoicing (IpaidThat)** — your own account, called when you generate or validate a quote.
 
 No telemetry, no analytics, no remote code.
 
