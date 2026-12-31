@@ -44,7 +44,24 @@ jest.mock('obsidian', () => ({
         parent: null
     })),
     Notice: jest.fn(),
-    setIcon: jest.fn()
+    setIcon: jest.fn(),
+    // FileSearchModal (pulled in via the dynamic import of Modals in
+    // selectMultipleFile) extends FuzzySuggestModal at class-evaluation
+    // time — without a constructible stub the whole module fails to load.
+    FuzzySuggestModal: class FuzzySuggestModal {
+        app: any;
+        constructor(app: any) { this.app = app; }
+        open() { }
+        close() { }
+        onOpen() { }
+        onClose() { }
+        renderSuggestion() { }
+        getItemText() { return ''; }
+        onChooseItem() { }
+        getSuggestions() { return []; }
+    },
+    FuzzyMatch: jest.fn(),
+    prepareFuzzySearch: jest.fn(() => () => ({ score: 1, matches: [] }))
 }));
 
 // Mock du MultiFileSearchModal
@@ -56,6 +73,8 @@ jest.mock('../../src/Modals', () => ({
             callback,
             classes,
             options,
+            preloadItems: jest.fn(async () => { }),
+            preloadSearchValues: jest.fn(async () => { }),
             open: jest.fn(() => {
                 // Simuler l'appel du callback avec les fichiers sélectionnés
                 setTimeout(() => {
@@ -86,6 +105,7 @@ function createMockFile(path: string, basename: string): TFile {
 
 // Mock pour la classe Vault avec les méthodes nécessaires
 const createMockVault = () => ({
+    getDynamicClassFactory: jest.fn(() => null),
     constructor: {
         classes: {
             Personne: class MockPersonne {
@@ -143,6 +163,8 @@ describe('ObsidianApp - selectMultipleFile', () => {
                 callback,
                 classes,
                 options,
+                preloadItems: jest.fn(async () => { }),
+                preloadSearchValues: jest.fn(async () => { }),
                 open: jest.fn(() => {
                     modalCallback = callback;
                     // Simuler la sélection d'options Create
@@ -194,6 +216,8 @@ describe('ObsidianApp - selectMultipleFile', () => {
                 callback,
                 classes,
                 options,
+                preloadItems: jest.fn(async () => { }),
+                preloadSearchValues: jest.fn(async () => { }),
                 open: jest.fn(() => {
                     modalCallback = callback;
                     // Simuler la sélection mixte : TFile existant + option Create
@@ -237,6 +261,8 @@ describe('ObsidianApp - selectMultipleFile', () => {
                 callback,
                 classes,
                 options,
+                preloadItems: jest.fn(async () => { }),
+                preloadSearchValues: jest.fn(async () => { }),
                 open: jest.fn(() => {
                     modalCallback = callback;
                     setTimeout(async () => {
@@ -276,6 +302,8 @@ describe('ObsidianApp - selectMultipleFile', () => {
                 callback,
                 classes,
                 options,
+                preloadItems: jest.fn(async () => { }),
+                preloadSearchValues: jest.fn(async () => { }),
                 open: jest.fn(() => {
                     modalCallback = callback;
                     setTimeout(async () => {
@@ -314,6 +342,8 @@ describe('ObsidianApp - selectMultipleFile', () => {
                 callback,
                 classes,
                 options,
+                preloadItems: jest.fn(async () => { }),
+                preloadSearchValues: jest.fn(async () => { }),
                 open: jest.fn(() => {
                     modalCallback = callback;
                     setTimeout(async () => {

@@ -117,6 +117,32 @@ jest.mock('obsidian', () => ({
         renderSuggestion(item: any, el: HTMLElement) { }
         onChooseItem(item: any, evt: any) { }
     },
+    // Fuzzy matcher used by FileSearchModal.getSuggestions (multi-word
+    // AND search). Accent/case-insensitive: substring match first, then
+    // subsequence, mirroring Obsidian's prepareFuzzySearch closely enough
+    // for the search tests.
+    prepareFuzzySearch: (query: string) => {
+        const normalize = (s: string) =>
+            String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const q = normalize(query);
+        return (text: string) => {
+            if (!q) { return { score: 0, matches: [] }; }
+            const t = normalize(text);
+            const idx = t.indexOf(q);
+            if (idx !== -1) {
+                return { score: 100 - idx, matches: [] };
+            }
+            let cursor = 0;
+            let score = 0;
+            for (const ch of q) {
+                const found = t.indexOf(ch, cursor);
+                if (found === -1) { return null; }
+                score += found === cursor ? 2 : 1;
+                cursor = found + 1;
+            }
+            return { score, matches: [] };
+        };
+    },
     Notice: jest.fn(),
     setIcon: jest.fn()
 }));

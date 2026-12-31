@@ -5,6 +5,14 @@ All notable changes to the Obsidian CRM Plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-31
+
+### 🐛 Fixed
+- **Validation du store communautaire** : correction des deux erreurs bloquantes du scanner Obsidian — les titres des outils d'intégration des réglages passent par `Setting.setHeading()` (plus de `h3` manuel), et la hauteur du textarea de description d'une ligne du devis utilise `setCssProps` (plus d'affectation directe `style.height`).
+
+### 🔄 Changed
+- **Lint** : `npm run lint` réplique la configuration exacte du scanner communautaire (toolchain isolée dans `scripts/lint/` : ESLint 9 + typescript-eslint 8 + eslint-plugin-obsidianmd) ; `scripts/create_release.mjs` refuse désormais de publier une release si le lint produit une erreur, et affiche les warnings.
+
 ## [1.2.0] - 2026-12-31
 
 ### ✨ Added
